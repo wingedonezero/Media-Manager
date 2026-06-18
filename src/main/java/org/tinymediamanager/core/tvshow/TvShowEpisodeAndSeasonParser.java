@@ -119,6 +119,13 @@ public class TvShowEpisodeAndSeasonParser {
   }
 
   public static String cleanEpisodeTitle(String titleToClean, String tvShowName) {
+    // FileBot-style names wrap every technical tag in brackets AFTER the title (release group, codecs, channels,
+    // resolution, year, crc, ...). Strip all (...) / [...] groups and their contents up front - BEFORE the stopword/
+    // badword pass, which would otherwise drop only PART of a tag (e.g. "Remux" from "(Blu-ray Remux)") and strip the
+    // brackets, leaving a stray "Blu-ray" behind. The real episode title is the text OUTSIDE the brackets.
+    // (Side effect: an episode title with intentional parentheses loses them - acceptable for this fork.)
+    titleToClean = titleToClean.replaceAll("[\\(\\[][^\\[\\]()]*[\\)\\]]", " ");
+
     String basename = ParserUtils.removeStopwordsAndBadwordsFromTvEpisodeName(titleToClean.replaceAll("([\":<>|?*])", ""));
     basename = Utils.cleanFolderStackingMarkers(basename);// i know, but this needs no extension ;)
 
@@ -144,8 +151,6 @@ public class TvShowEpisodeAndSeasonParser {
     basename = StrgUtils.replaceUnicodeCharactersInverse(basename);
 
     basename = basename.replaceFirst("\\.\\w{1,4}$", ""); // remove extension if 1-4 chars
-    basename = basename.replaceFirst("[\\(\\[]\\d{4}[\\)\\]]", ""); // remove (xxxx) or [xxxx] as year
-    basename = basename.replaceFirst("[\\(\\[][A-Fa-f0-9]{8}[\\)\\]]", ""); // remove (xxxxxxxx) or [xxxxxxxx] as 8 byte crc
 
     return removeEpisodeVariantsFromTitle(basename);
   }
