@@ -13,19 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.tinymediamanager.core.movie;
+package org.tinymediamanager.core.movie.renamer;
 
-import java.nio.file.Paths;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-import org.apache.commons.lang3.StringUtils;
 import org.tinymediamanager.core.MediaFileType;
 import org.tinymediamanager.core.RenamerPreviewContainer;
 import org.tinymediamanager.core.RenamerPreviewContainer.MediaFileTypeContainer;
-import org.tinymediamanager.core.entities.MediaFile;
 import org.tinymediamanager.core.movie.entities.Movie;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The class {@link MovieRenamerPreview}. To create a preview of the movie renamer (dry run)
@@ -36,34 +33,41 @@ public class MovieRenamerPreview {
 
   private final MovieRenamerProfile     renamerProfile;
   private final Movie                   movie;
-  private final Movie                   clone;         // unused for movies, as the generate makes its own clone
+    private final MovieRenameTarget target;
   private final RenamerPreviewContainer container;
 
   public MovieRenamerPreview(Movie movie, MovieRenamerProfile renamerProfile) {
+      this(movie, renamerProfile, null);
+  }
+
+    public MovieRenamerPreview(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
     this.renamerProfile = renamerProfile;
     this.movie = movie;
-    this.clone = new Movie();
-    this.clone.merge(movie);
-    this.clone.setDataSource(movie.getDataSource());
+        this.target = target;
     this.container = new RenamerPreviewContainer(movie);
   }
 
   public RenamerPreviewContainer generatePreview() {
-    // use existing path
-    container.newPath = movie.getPathNIO();
-
-    if (renamerProfile.isRenamerPathnameEnabled()) {
-      // generate the new path
-      String newPath = MovieRenamer.createDestinationForFoldername(renamerProfile, movie);
-      if (StringUtils.isNotBlank(newPath)) {
-        container.newPath = Paths.get(movie.getDataSource(), newPath);
+      // use the same planning as the manual rename dialog and the rename preflight
+      MovieRenamePreflight.RenamePlan plan = MovieRenamePreflight.plan(movie, renamerProfile, target);
+      container.newPath = plan.targetDir();
+      if (container.newPath == null) {
+          // invalid planning input - do not resolve paths, just fall back to the current movie folder
+          container.newPath = movie.getPathNIO();
       }
-    }
 
-    this.clone.setPath(container.newPath.toString());
-
-    // process movie media files
-    processMovie();
+      Map<MediaFileType, MediaFileTypeContainer> groupedFiles = new HashMap<>();
+      for (MovieRenamePreflight.PlannedFile file : plan.files()) {
+          MediaFileTypeContainer files = groupedFiles.computeIfAbsent(file.type(), type -> new MediaFileTypeContainer());
+          files.oldFiles.add(toRelativePath(container.getOldPath(), file.source()));
+          files.newFiles.add(toRelativePath(container.getNewPath(), file.target()));
+      }
+      for (MediaFileType type : MediaFileType.values()) {
+          MediaFileTypeContainer files = groupedFiles.get(type);
+          if (files != null && !files.oldFiles.isEmpty()) {
+              container.addFile(files);
+          }
+      }
 
     // check for dupes on all new MFs
     Map<String, MediaFileTypeContainer> duplicates = new HashMap<>();
@@ -87,21 +91,14 @@ public class MovieRenamerPreview {
     return container;
   }
 
-  private void processMovie() {
-    String oldVideoBasename = movie.getVideoBasenameWithoutStacking();
-    String newVideoBasename = MovieRenamer.generateNewVideoBasename(movie, renamerProfile);
-    for (MediaFileType type : MediaFileType.values()) {
-      MediaFileTypeContainer c = new MediaFileTypeContainer();
-      for (MediaFile typeMf : movie.getMediaFiles(type)) {
-        c.oldFiles.add(container.getOldPath().relativize(typeMf.getFileAsPath()).toString());
-        List<MediaFile> mfs = MovieRenamer.generateFilename(movie, new MediaFile(typeMf), newVideoBasename, oldVideoBasename, renamerProfile);
-        for (MediaFile mf : mfs) {
-          c.newFiles.add(container.getNewPath().relativize(mf.getFileAsPath()).toString());
+    private static String toRelativePath(Path base, Path path) {
+        if (base == null || path == null) {
+            return "";
         }
-      }
-      if (!c.oldFiles.isEmpty()) {
-        container.addFile(c);
-      }
+        try {
+            return base.relativize(path).toString();
+        } catch (IllegalArgumentException e) {
+            return path.toString();
     }
   }
 }

@@ -15,18 +15,11 @@
  */
 package org.tinymediamanager.ui.movies.actions;
 
-import static org.tinymediamanager.ui.TmmFontHelper.L1;
-
-import java.awt.event.ActionEvent;
-import java.util.List;
-
-import javax.swing.JCheckBox;
-
 import org.tinymediamanager.core.TmmProperties;
 import org.tinymediamanager.core.TmmResourceBundle;
 import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.tasks.MovieRenameTask;
 import org.tinymediamanager.core.threading.TmmTaskManager;
 import org.tinymediamanager.core.threading.TmmThreadPool;
@@ -37,6 +30,12 @@ import org.tinymediamanager.ui.components.toast.TmmToastManager;
 import org.tinymediamanager.ui.movies.MovieUIModule;
 import org.tinymediamanager.ui.panels.ConfirmationPanel;
 import org.tinymediamanager.ui.panels.ModalPopupPanel;
+
+import javax.swing.JCheckBox;
+import java.awt.event.ActionEvent;
+import java.util.List;
+
+import static org.tinymediamanager.ui.TmmFontHelper.L1;
 
 /**
  * The class {@link MovieRenameWithProfileAction} is used to rename movies using the desired renamer profile

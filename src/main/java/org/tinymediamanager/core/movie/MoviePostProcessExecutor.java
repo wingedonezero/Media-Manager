@@ -15,10 +15,7 @@
  */
 package org.tinymediamanager.core.movie;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
+import com.floreysoft.jmte.Engine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tinymediamanager.core.PostProcess;
@@ -26,8 +23,12 @@ import org.tinymediamanager.core.PostProcessExecutor;
 import org.tinymediamanager.core.jmte.JmteUtils;
 import org.tinymediamanager.core.jmte.TmmModelAdaptor;
 import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 
-import com.floreysoft.jmte.Engine;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * the class {@link MoviePostProcessExecutor} executes post process steps for movies

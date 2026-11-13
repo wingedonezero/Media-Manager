@@ -4,11 +4,18 @@ import org.junit.Test;
 import org.tinymediamanager.core.Constants;
 import org.tinymediamanager.core.MediaFileHelper;
 import org.tinymediamanager.core.MediaFileType;
+import org.tinymediamanager.core.RenamerPreviewContainer;
+import org.tinymediamanager.core.RenamerPreviewContainer.MediaFileTypeContainer;
 import org.tinymediamanager.core.TmmModuleManager;
 import org.tinymediamanager.core.entities.MediaFile;
 import org.tinymediamanager.core.entities.MediaFileAudioStream;
 import org.tinymediamanager.core.movie.entities.Movie;
 import org.tinymediamanager.core.movie.filenaming.MoviePosterNaming;
+import org.tinymediamanager.core.movie.renamer.MovieRenamePreflight;
+import org.tinymediamanager.core.movie.renamer.MovieRenameTarget;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerPreview;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.tasks.MovieUpdateDatasourceTask;
 
 import java.nio.file.Files;
@@ -435,6 +442,170 @@ public class MovieRenamerTest extends BasicMovieTest {
       assertThat(filePath).exists();
     }
   }
+
+    @Test
+    public void testManualRenameTarget() throws Exception {
+        try {
+            initTest();
+
+            MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile().setRenamerPathname("${title} (${year})");
+            MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile().setRenamerFilename("${title} (${year})");
+
+            MovieList movieList = MovieList.getInstance();
+            Path datasource = Paths.get(MovieModuleManager.getInstance().getSettings().getMovieDataSource().get(0));
+            Movie movie = getMovieByMainVideo(movieList, datasource, "Single", "singlefile.avi");
+            assertThat(movie).isNotNull();
+
+            MovieRenameTarget target = new MovieRenameTarget("Manual/Manual Folder", "Manual Movie");
+            List<String> problems = MovieRenamePreflight.validate(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), target);
+            assertThat(problems).isEmpty();
+
+            assertThat(MovieRenamer.renameMovie(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), target)).isTrue();
+
+            Path newMoviePath = datasource.resolve("Manual/Manual Folder");
+            assertThat(movie.getPathNIO()).isEqualTo(newMoviePath);
+            assertThat(newMoviePath.resolve("Manual Movie.avi")).exists();
+
+            MovieRenamer.undoRename(movie);
+            assertThat(movie.getPathNIO()).isEqualTo(datasource.resolve("Single"));
+            assertThat(datasource.resolve("Single/singlefile.avi")).exists();
+        } finally {
+            finishTest();
+        }
+    }
+
+    @Test
+    public void testManualRenamePlan() throws Exception {
+        try {
+            initTest();
+
+            MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile().setRenamerPathname("${title} (${year})");
+            MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile().setRenamerFilename("${title} (${year})");
+
+            MovieList movieList = MovieList.getInstance();
+            Path datasource = Paths.get(MovieModuleManager.getInstance().getSettings().getMovieDataSource().get(0));
+            Movie movie = getMovieByMainVideo(movieList, datasource, "Single", "singlefile.avi");
+            assertThat(movie).isNotNull();
+
+            MovieRenameTarget target = new MovieRenameTarget("Manual/Manual Folder", "Manual Movie");
+            MovieRenamePreflight.RenamePlan plan = MovieRenamePreflight.plan(movie,
+                    MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), target);
+
+            assertThat(plan.problems()).isEmpty();
+            assertThat(plan.targetDir()).isEqualTo(datasource.resolve("Manual/Manual Folder"));
+
+            List<String> targetFiles = plan.files().stream().map(file -> plan.targetDir().relativize(file.target()).toString()).toList();
+            assertThat(targetFiles).contains("Manual Movie.avi", "Manual Movie.nfo", "Manual Movie-poster.png", "Manual Movie-fanart.png",
+                    "Manual Movie-trailer.mp4");
+        } finally {
+            finishTest();
+        }
+    }
+
+    @Test
+    public void testStandardRenamePreviewUsesRenamerSelection() throws Exception {
+        try {
+            initTest();
+
+            MovieList movieList = MovieList.getInstance();
+            Path datasource = Paths.get(MovieModuleManager.getInstance().getSettings().getMovieDataSource().get(0));
+            Movie movie = getMovieByMainVideo(movieList, datasource, "Single", "singlefile.avi");
+            assertThat(movie).isNotNull();
+
+            MediaFile poster = movie.getMediaFiles(MediaFileType.POSTER).get(0);
+            Path olderPoster = movie.getPathNIO().resolve("older-poster.png");
+            Files.copy(poster.getFileAsPath(), olderPoster);
+            MediaFile older = new MediaFile(olderPoster, MediaFileType.POSTER);
+            older.setFiledate(poster.getFiledate() - 1_000);
+            movie.addToMediaFiles(older);
+
+            MovieRenamerProfile profile = MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile();
+            MovieRenamePreflight.RenamePlan plan = MovieRenamePreflight.plan(movie, profile, null);
+            assertThat(plan.problems()).isEmpty();
+            assertThat(plan.files()).filteredOn(file -> file.type() == MediaFileType.POSTER).hasSize(1);
+
+            RenamerPreviewContainer container = new MovieRenamerPreview(movie, profile).generatePreview();
+            MediaFileTypeContainer posterFiles = container.getFiles()
+                    .stream()
+                    .filter(files -> files.oldFiles.contains(poster.getFilename()) || files.oldFiles.contains(older.getFilename()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(posterFiles.oldFiles).containsExactly(poster.getFilename());
+        } finally {
+            finishTest();
+        }
+    }
+
+    @Test
+    public void testManualRenamePlanRejectsDuplicateTargets() throws Exception {
+        try {
+            initTest();
+
+            MovieList movieList = MovieList.getInstance();
+            Path datasource = Paths.get(MovieModuleManager.getInstance().getSettings().getMovieDataSource().get(0));
+            Movie movie = getMovieByMainVideo(movieList, datasource, "MultipleVideosMMD", "multiv-movie1.avi");
+            assertThat(movie).isNotNull();
+
+            MovieRenamerProfile profile = MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile();
+            movie.addToMediaFiles(new MediaFile(movie.getPathNIO().resolve("multiv-movie2.avi"), MediaFileType.VIDEO));
+
+            MovieRenameTarget target = new MovieRenameTarget("MultipleVideosMMD", "Same Name");
+            MovieRenamePreflight.RenamePlan plan = MovieRenamePreflight.plan(movie, profile, target);
+
+            assertThat(plan.problems()).anyMatch(problem -> problem.contains("Same Name.avi"));
+            assertThat(plan.files()).filteredOn(file -> file.type() == MediaFileType.VIDEO).hasSize(1);
+        } finally {
+            finishTest();
+        }
+    }
+
+    @Test
+    public void testManualRenameRejectsExistingFolder() throws Exception {
+        try {
+            initTest();
+
+            MovieList movieList = MovieList.getInstance();
+            Path datasource = Paths.get(MovieModuleManager.getInstance().getSettings().getMovieDataSource().get(0));
+            Movie movie = getMovieByMainVideo(movieList, datasource, "Single", "singlefile.avi");
+            assertThat(movie).isNotNull();
+
+            Path existingFolder = datasource.resolve("Existing");
+            Files.createDirectories(existingFolder);
+            Files.writeString(existingFolder.resolve("other.avi"), "");
+
+            MovieRenameTarget target = new MovieRenameTarget("Existing", "Manual Movie");
+            List<String> problems = MovieRenamePreflight.validate(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), target);
+
+            assertThat(problems).isNotEmpty();
+            assertThat(MovieRenamer.renameMovie(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), target)).isFalse();
+            assertThat(datasource.resolve("Single/singlefile.avi")).exists();
+            assertThat(existingFolder.resolve("other.avi")).exists();
+        } finally {
+            finishTest();
+        }
+    }
+
+    @Test
+    public void testManualRenameRejectsExistingVideoFilename() throws Exception {
+        try {
+            initTest();
+
+            MovieList movieList = MovieList.getInstance();
+            Path datasource = Paths.get(MovieModuleManager.getInstance().getSettings().getMovieDataSource().get(0));
+            Movie movie = getMovieByMainVideo(movieList, datasource, "MultipleVideosMMD", "multiv-movie1.avi");
+            assertThat(movie).isNotNull();
+
+            MovieRenameTarget target = new MovieRenameTarget("MultipleVideosMMD", "multiv-movie2");
+            List<String> problems = MovieRenamePreflight.validate(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), target);
+
+            assertThat(problems).isNotEmpty();
+            assertThat(MovieRenamer.renameMovie(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), target)).isFalse();
+            assertThat(datasource.resolve("MultipleVideosMMD/multiv-movie1.avi")).exists();
+            assertThat(datasource.resolve("MultipleVideosMMD/multiv-movie2.avi")).exists();
+        } finally {
+            finishTest();
+        }
+    }
 
   @Test
   public void testSpecialCases() {
