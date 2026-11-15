@@ -15,67 +15,7 @@
  */
 package org.tinymediamanager.ui.dialogs;
 
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.BACKGROUND;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.THUMB;
-
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.Point;
-import java.awt.dnd.DropTarget;
-import java.awt.dnd.DropTargetDropEvent;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.image.BufferedImage;
-import java.io.InterruptedIOException;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Hashtable;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorCompletionService;
-import java.util.concurrent.Future;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-
-import javax.swing.AbstractAction;
-import javax.swing.Action;
-import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
-import javax.swing.ButtonModel;
-import javax.swing.ImageIcon;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
-import javax.swing.JComponent;
-import javax.swing.JDialog;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JProgressBar;
-import javax.swing.JScrollPane;
-import javax.swing.JSeparator;
-import javax.swing.JTextField;
-import javax.swing.JToggleButton;
-import javax.swing.JViewport;
-import javax.swing.ScrollPaneConstants;
-import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
-import javax.swing.filechooser.FileNameExtensionFilter;
-
+import net.miginfocom.swing.MigLayout;
 import org.apache.commons.lang3.StringUtils;
 import org.imgscalr.Scalr;
 import org.jetbrains.annotations.NotNull;
@@ -121,7 +61,66 @@ import org.tinymediamanager.ui.components.panel.CollapsiblePanel;
 import org.tinymediamanager.ui.components.slider.RangeSlider;
 import org.tinymediamanager.ui.components.textfield.EnhancedTextField;
 
-import net.miginfocom.swing.MigLayout;
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.ButtonModel;
+import javax.swing.ImageIcon;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
+import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.JViewport;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Point;
+import java.awt.dnd.DropTarget;
+import java.awt.dnd.DropTargetDropEvent;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.InterruptedIOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Hashtable;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.BACKGROUND;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.THUMB;
 
 /**
  * The Class ImageChooser. Let the user choose the right image for the media entity
@@ -134,6 +133,7 @@ public class ImageChooserDialog extends TmmDialog {
 
   private final Map<String, Object>        ids;
   private final MediaArtworkType           type;
+  private final MediaArtworkType additionalArtworkType;
   private final MediaType                  mediaType;
   private final ImageLabel                 imageLabel;
   private final List<MediaScraper>         artworkScrapers;
@@ -226,6 +226,7 @@ public class ImageChooserDialog extends TmmDialog {
     this.ids = ids;
     this.artworkScrapers = artworkScrapers;
     this.artwork = null;
+    this.additionalArtworkType = getAdditionalArtworkType();
 
     switch (mediaType) {
       case MOVIE, MOVIE_SET -> this.persistFilters = MovieModuleManager.getInstance().getSettings().isStoreUiFilters();
@@ -266,6 +267,33 @@ public class ImageChooserDialog extends TmmDialog {
       imagePanels.sort(getImagePanelComparator());
       filterChanged();
     }));
+  }
+
+  private MediaArtworkType getAdditionalArtworkType() {
+    if (mediaType != MediaType.TV_SHOW || !TvShowModuleManager.getInstance().getSettings().isSeasonArtworkIncludeTvShowArtwork()) {
+      return null;
+    }
+    return getTvShowArtworkType(type);
+  }
+
+  /**
+   * Maps a season artwork type to the corresponding TV show artwork type.
+   *
+   * @param seasonArtworkType the season artwork type
+   * @return the matching TV show artwork type or {@code null} if there is no match
+   */
+  static MediaArtworkType getTvShowArtworkType(MediaArtworkType seasonArtworkType) {
+    if (seasonArtworkType == null) {
+      return null;
+    }
+
+    return switch (seasonArtworkType) {
+      case SEASON_POSTER -> MediaArtworkType.POSTER;
+      case SEASON_FANART -> BACKGROUND;
+      case SEASON_BANNER -> MediaArtworkType.BANNER;
+      case SEASON_THUMB -> THUMB;
+      default -> null;
+    };
   }
 
   private void init() {
@@ -695,7 +723,7 @@ public class ImageChooserDialog extends TmmDialog {
 
   private void startScraping() {
     // scrape from online sources or use pre-selected artwork
-    task = new DownloadTask(ids, artworkScrapers, artwork);
+    task = new DownloadTask(ids, artworkScrapers, artwork, additionalArtworkType);
     task.execute();
   }
 
@@ -791,7 +819,7 @@ public class ImageChooserDialog extends TmmDialog {
     progressBar.setIndeterminate(false);
   }
 
-  private void addImage(byte[] imageData, final MediaArtwork artwork) throws Exception {
+  private void addImage(byte[] imageData, final MediaArtwork artwork, boolean additionalArtwork) throws Exception {
     BufferedImage originalImage = ImageUtils.createImage(imageData);
     artwork.addImageSize(originalImage.getWidth(), originalImage.getHeight(), artwork.getPreviewUrl(), 0);
 
@@ -801,20 +829,24 @@ public class ImageChooserDialog extends TmmDialog {
 
     switch (type) {
       case BACKGROUND:
+      case SEASON_FANART:
       case CLEARART:
       case THUMB:
+      case SEASON_THUMB:
       case DISC:
       case CHARACTERART:
         size = ImageUtils.calculateSize(300, 150, originalImage.getWidth(), originalImage.getHeight(), true);
         break;
 
       case BANNER:
+      case SEASON_BANNER:
       case LOGO:
       case CLEARLOGO:
         size = ImageUtils.calculateSize(300, 100, originalImage.getWidth(), originalImage.getHeight(), true);
         break;
 
       case POSTER:
+      case SEASON_POSTER:
       case KEYART:
       case SQUAREART:
       default:
@@ -943,6 +975,7 @@ public class ImageChooserDialog extends TmmDialog {
     }
 
     imagePanel.putClientProperty("MediaArtwork", artwork);
+    imagePanel.putClientProperty("AdditionalArtwork", additionalArtwork);
 
     imagePanels.add(imagePanel);
     imagePanels.sort(getImagePanelComparator());
@@ -1001,6 +1034,13 @@ public class ImageChooserDialog extends TmmDialog {
 
       if (!(obj1 instanceof MediaArtwork artwork1) || !(obj2 instanceof MediaArtwork artwork2)) {
         return 0;
+      }
+
+      boolean additionalArtwork1 = Boolean.TRUE.equals(o1.getClientProperty("AdditionalArtwork"));
+      boolean additionalArtwork2 = Boolean.TRUE.equals(o2.getClientProperty("AdditionalArtwork"));
+      if (additionalArtwork1 != additionalArtwork2) {
+        // keep the primary artwork in front of the additional artwork
+        return additionalArtwork1 ? 1 : -1;
       }
 
       int result = 0;
@@ -1411,7 +1451,7 @@ public class ImageChooserDialog extends TmmDialog {
 
           SwingUtilities.invokeLater(() -> {
             try {
-              addImage(artworkBytes, art);
+              addImage(artworkBytes, art, false);
             }
             catch (Exception e) {
               LOGGER.debug("Could not add image '{}' - '{}'", art.getPreviewUrl(), e.getMessage());
@@ -1724,14 +1764,20 @@ public class ImageChooserDialog extends TmmDialog {
     private final Map<String, Object>                ids;
     private final List<MediaScraper>                 artworkScrapers;
     private final List<MediaArtwork>                 prescrapedArtwork;
+    private final MediaArtworkType additionalArtworkType;
+    private final Map<String, Object> additionalArtworkIds;
 
     private boolean                                  imagesFound = false;
     private ExecutorCompletionService<DownloadChunk> service;
 
-    public DownloadTask(Map<String, Object> ids, List<MediaScraper> artworkScrapers, List<MediaArtwork> artwork) {
+    public DownloadTask(Map<String, Object> ids, List<MediaScraper> artworkScrapers, List<MediaArtwork> artwork,
+                        MediaArtworkType additionalArtworkType) {
       this.ids = ids;
       this.artworkScrapers = artworkScrapers;
       this.prescrapedArtwork = artwork;
+      this.additionalArtworkType = additionalArtworkType;
+      this.additionalArtworkIds = new HashMap<>(ids);
+      this.additionalArtworkIds.remove("tvShowSeason");
     }
 
     @Override
@@ -1752,122 +1798,32 @@ public class ImageChooserDialog extends TmmDialog {
       pool.allowCoreThreadTimeOut(true);
       service = new ExecutorCompletionService<>(pool);
 
-      if (ListUtils.isEmpty(prescrapedArtwork)) {
+      boolean fetchOnline = ListUtils.isEmpty(prescrapedArtwork);
+      if (!fetchOnline) {
+        // add pre-scraped artwork
+        processImages(prescrapedArtwork, false);
+      }
+
+      if (fetchOnline || (additionalArtworkType != null && !additionalArtworkIds.isEmpty())) {
         // get images from all artwork providers
         for (MediaScraper scraper : artworkScrapers) {
-          try {
-            IMediaArtworkProvider artworkProvider = (IMediaArtworkProvider) scraper.getMediaProvider();
-
-            ArtworkSearchAndScrapeOptions options = new ArtworkSearchAndScrapeOptions(mediaType);
-            if (mediaType == MediaType.MOVIE || mediaType == MediaType.MOVIE_SET) {
-              options.setLanguage(MovieModuleManager.getInstance().getSettings().getDefaultImageScraperLanguage());
-              options.setFanartSize(MovieModuleManager.getInstance().getSettings().getImageFanartSize());
-              options.setPosterSize(MovieModuleManager.getInstance().getSettings().getImagePosterSize());
-            }
-            else if (mediaType == MediaType.TV_SHOW || mediaType == MediaType.TV_EPISODE) {
-              options.setLanguage(TvShowModuleManager.getInstance().getSettings().getScraperLanguage());
-              options.setFanartSize(TvShowModuleManager.getInstance().getSettings().getImageFanartSize());
-              options.setPosterSize(TvShowModuleManager.getInstance().getSettings().getImagePosterSize());
-              options.setThumbSize(TvShowModuleManager.getInstance().getSettings().getImageThumbSize());
-            }
-            else {
-              continue;
-            }
-
-            switch (type) {
-              case POSTER:
-                options.setArtworkType(MediaArtworkType.POSTER);
-                break;
-
-              case BACKGROUND:
-                options.setArtworkType(BACKGROUND);
-                break;
-
-              case BANNER:
-                options.setArtworkType(MediaArtworkType.BANNER);
-                break;
-
-              case SEASON_POSTER:
-                options.setArtworkType(MediaArtworkType.SEASON_POSTER);
-                break;
-
-              case SEASON_FANART:
-                options.setArtworkType(MediaArtworkType.SEASON_FANART);
-                break;
-
-              case SEASON_BANNER:
-                options.setArtworkType(MediaArtworkType.SEASON_BANNER);
-                break;
-
-              case SEASON_THUMB:
-                options.setArtworkType(MediaArtworkType.SEASON_THUMB);
-                break;
-
-              case CLEARART:
-                options.setArtworkType(MediaArtworkType.CLEARART);
-                break;
-
-              case DISC:
-                options.setArtworkType(MediaArtworkType.DISC);
-                break;
-
-              case CLEARLOGO:
-              case LOGO:
-                options.setArtworkType(MediaArtworkType.CLEARLOGO);
-                break;
-
-              case CHARACTERART:
-                options.setArtworkType(MediaArtworkType.CHARACTERART);
-                break;
-
-              case KEYART:
-                options.setArtworkType(MediaArtworkType.KEYART);
-                break;
-
-              case SQUAREART:
-                options.setArtworkType(MediaArtworkType.SQUAREART);
-                break;
-
-              case THUMB:
-                options.setArtworkType(MediaArtworkType.THUMB);
-                break;
-            }
-
-            // populate ids
-            options.setIds(ids);
-
-            // get the artwork
-            List<MediaArtwork> artwork = artworkProvider.getArtwork(options);
-            if (artwork == null || artwork.isEmpty()) {
-              continue;
-            }
-
-            processImages(artwork);
-            if (isCancelled()) {
-              return null;
-            }
+          if (fetchOnline && !fetchAndProcess(scraper, type, ids, false)) {
+            pool.getQueue().clear();
+            pool.shutdownNow();
+            return null;
           }
-          catch (MissingIdException e) {
-            LOGGER.debug("could not fetch artwork: {}", e.getIds());
-          }
-          catch (ScrapeException e) {
-            LOGGER.error("getArtwork", e);
-          }
-          catch (Exception e) {
-            if (e instanceof InterruptedException || e instanceof InterruptedIOException) { // NOSONAR
-              // shutdown the pool
-              pool.getQueue().clear();
-              pool.shutdownNow();
 
-              return null;
-            }
-            LOGGER.error("Could not process artwork downloading - '{}'", e.getMessage());
+          if (additionalArtworkType != null && !additionalArtworkIds.isEmpty()
+                  && !fetchAndProcess(scraper, additionalArtworkType, additionalArtworkIds, true)) {
+            pool.getQueue().clear();
+            pool.shutdownNow();
+            return null;
+          }
+
+          if (isCancelled()) {
+            return null;
           }
         } // end foreach scraper
-      }
-      else {
-        // add pre-scraped artwork
-        processImages(prescrapedArtwork);
       }
 
       // wait for all downloads to finish
@@ -1881,16 +1837,13 @@ public class ImageChooserDialog extends TmmDialog {
               publish(dc);
               imagesFound = true;
             }
-          }
-          else if (pool.isTerminated()) {
+          } else if (pool.isTerminated()) {
             // no result got and the pool is terminated -> we're finished
             break;
           }
-        }
-        catch (InterruptedException e) { // NOSONAR
+        } catch (InterruptedException e) { // NOSONAR
           return null;
-        }
-        catch (ExecutionException e) {
+        } catch (ExecutionException e) {
           LOGGER.error("ThreadPool imageChooser: Error getting result! - '{}'", e.getMessage());
         }
       }
@@ -1898,7 +1851,121 @@ public class ImageChooserDialog extends TmmDialog {
       return null;
     }
 
-    private void processImages(List<MediaArtwork> artwork) {
+    private boolean fetchAndProcess(MediaScraper scraper, MediaArtworkType artworkType, Map<String, Object> searchIds,
+                                    boolean additionalArtwork) {
+      try {
+        IMediaArtworkProvider artworkProvider = (IMediaArtworkProvider) scraper.getMediaProvider();
+        ArtworkSearchAndScrapeOptions options = createScrapeOptions(artworkType);
+        if (options == null) {
+          return true;
+        }
+
+        // populate ids
+        options.setIds(searchIds);
+
+        // get the artwork
+        List<MediaArtwork> artwork = artworkProvider.getArtwork(options);
+        if (artwork != null && !artwork.isEmpty()) {
+          processImages(artwork, additionalArtwork);
+        }
+      } catch (MissingIdException e) {
+        LOGGER.debug("could not fetch artwork: {}", e.getIds());
+      } catch (ScrapeException e) {
+        LOGGER.error("getArtwork", e);
+      } catch (Exception e) {
+        if (e instanceof InterruptedException || e instanceof InterruptedIOException) { // NOSONAR
+          return false;
+        }
+        LOGGER.error("Could not process artwork downloading - '{}'", e.getMessage());
+      }
+      return true;
+    }
+
+    private ArtworkSearchAndScrapeOptions createScrapeOptions(MediaArtworkType artworkType) {
+      if (artworkType == null) {
+        return null;
+      }
+
+      ArtworkSearchAndScrapeOptions options = new ArtworkSearchAndScrapeOptions(mediaType);
+      if (mediaType == MediaType.MOVIE || mediaType == MediaType.MOVIE_SET) {
+        options.setLanguage(MovieModuleManager.getInstance().getSettings().getDefaultImageScraperLanguage());
+        options.setFanartSize(MovieModuleManager.getInstance().getSettings().getImageFanartSize());
+        options.setPosterSize(MovieModuleManager.getInstance().getSettings().getImagePosterSize());
+      } else if (mediaType == MediaType.TV_SHOW || mediaType == MediaType.TV_EPISODE) {
+        options.setLanguage(TvShowModuleManager.getInstance().getSettings().getScraperLanguage());
+        options.setFanartSize(TvShowModuleManager.getInstance().getSettings().getImageFanartSize());
+        options.setPosterSize(TvShowModuleManager.getInstance().getSettings().getImagePosterSize());
+        options.setThumbSize(TvShowModuleManager.getInstance().getSettings().getImageThumbSize());
+      } else {
+        return null;
+      }
+
+      switch (artworkType) {
+        case POSTER:
+          options.setArtworkType(MediaArtworkType.POSTER);
+          break;
+
+        case BACKGROUND:
+          options.setArtworkType(BACKGROUND);
+          break;
+
+        case BANNER:
+          options.setArtworkType(MediaArtworkType.BANNER);
+          break;
+
+        case SEASON_POSTER:
+          options.setArtworkType(MediaArtworkType.SEASON_POSTER);
+          break;
+
+        case SEASON_FANART:
+          options.setArtworkType(MediaArtworkType.SEASON_FANART);
+          break;
+
+        case SEASON_BANNER:
+          options.setArtworkType(MediaArtworkType.SEASON_BANNER);
+          break;
+
+        case SEASON_THUMB:
+          options.setArtworkType(MediaArtworkType.SEASON_THUMB);
+          break;
+
+        case CLEARART:
+          options.setArtworkType(MediaArtworkType.CLEARART);
+          break;
+
+        case DISC:
+          options.setArtworkType(MediaArtworkType.DISC);
+          break;
+
+        case CLEARLOGO:
+        case LOGO:
+          options.setArtworkType(MediaArtworkType.CLEARLOGO);
+          break;
+
+        case CHARACTERART:
+          options.setArtworkType(MediaArtworkType.CHARACTERART);
+          break;
+
+        case KEYART:
+          options.setArtworkType(MediaArtworkType.KEYART);
+          break;
+
+        case SQUAREART:
+          options.setArtworkType(MediaArtworkType.SQUAREART);
+          break;
+
+        case THUMB:
+          options.setArtworkType(MediaArtworkType.THUMB);
+          break;
+
+        default:
+          return null;
+      }
+
+      return options;
+    }
+
+    private void processImages(List<MediaArtwork> artwork, boolean additionalArtwork) {
       int season = MediaIdUtil.getIdAsIntOrDefault(ids, "tvShowSeason", -1);
 
       // display all images
@@ -1911,7 +1978,7 @@ public class ImageChooserDialog extends TmmDialog {
         }
 
         // for seasons, just use the season related artwork
-        if (season > -1 && season != art.getSeason()) {
+        if (!additionalArtwork && season > -1 && season != art.getSeason()) {
           continue;
         }
 
@@ -1919,6 +1986,7 @@ public class ImageChooserDialog extends TmmDialog {
           Url url = new Url(art.getPreviewUrl());
           DownloadChunk chunk = new DownloadChunk();
           chunk.artwork = art;
+          chunk.additionalArtwork = additionalArtwork;
           try {
             chunk.imageData = url.getBytesWithRetry(5);
           }
@@ -1936,7 +2004,7 @@ public class ImageChooserDialog extends TmmDialog {
     protected void process(List<DownloadChunk> chunks) {
       for (DownloadChunk chunk : chunks) {
         try {
-          addImage(chunk.imageData, chunk.artwork);
+          addImage(chunk.imageData, chunk.artwork, chunk.additionalArtwork);
         }
         catch (Exception e) {
           LOGGER.debug("Could not add image '{}' - '{}'", chunk.artwork.getPreviewUrl(), e.getMessage());
@@ -1960,6 +2028,7 @@ public class ImageChooserDialog extends TmmDialog {
   private static class DownloadChunk {
     private byte[]       imageData;
     private MediaArtwork artwork;
+    private boolean additionalArtwork;
   }
 
   private class LocalFileChooseAction extends AbstractAction {
