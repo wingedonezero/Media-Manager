@@ -82,6 +82,7 @@ import java.awt.event.WindowEvent;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyDescriptor;
 import java.text.MessageFormat;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -135,10 +136,19 @@ public class MovieBulkEditorDialog extends TmmDialog {
 
         JButton btnYear = new SquareIconButton(IconManager.APPLY_INV);
         btnYear.addActionListener(e -> {
+          // commit a value which has been typed into the editor but not yet been confirmed (e.g. by pressing enter)
+          try {
+            spYear.commitEdit();
+          } catch (ParseException ex) {
+            showWarningToast(TmmResourceBundle.getString("bulkedit.invalidnumber"));
+            return;
+          }
+
           changed = true;
           setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+          Integer year = (Integer) spYear.getValue();
           for (Movie movie : moviesToEdit) {
-            movie.setYear((Integer) spYear.getValue());
+            movie.setYear(year);
           }
           setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
           showSuccessToast(getToastMessage("metatag.year"));
