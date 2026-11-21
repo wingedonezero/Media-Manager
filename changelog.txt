@@ -9,6 +9,8 @@ x [Movies] enhanced the update datasource logic to cover more edge cases #3391
 x [TV shows] fixed downloading episode thumbs when using the universal scraper #3400
 x [UI] improved sorting of media files
 x [UI] avoid showing draw errors for faulty SVG images #3402
+x [UI] trigger renaming with the "Default" renamer profile when using the "Rename" button in the movie/TV show editor
+  You can still use the "Rename with profile" menu when clicking on the text below the button or using the context menu (right click)
 x [Mediainfo] parse media files in bounded chunks to avoid hangs on problematic files #3394
 x [Template] updated the templates: ModernMovies, ModernCollections and ModernTVShows - thx @Johnnydement
 

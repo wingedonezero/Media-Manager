@@ -15,13 +15,13 @@
  */
 package org.tinymediamanager.ui;
 
+import org.tinymediamanager.ui.settings.TmmSettingsNode;
+
 import javax.swing.Action;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
-
-import org.tinymediamanager.ui.settings.TmmSettingsNode;
 
 /**
  * Interface ITmmUIModule to access UI Modules easily
@@ -141,14 +141,6 @@ public interface ITmmUIModule {
    * @return the rename popup menu
    */
   JPopupMenu getRenameMenu();
-
-  /**
-   * get the popup menu to be shown when clicking the rename button in the toolbar. This should return the available renamer profiles when there is
-   * more than one, so the user can choose a profile. Return null to trigger the default rename action directly.
-   *
-   * @return the popup menu with the renamer profiles, or null
-   */
-  JPopupMenu getRenameButtonMenu();
 
   /**
    * get the settings node for the settings dialog

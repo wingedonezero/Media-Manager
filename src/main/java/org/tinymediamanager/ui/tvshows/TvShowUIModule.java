@@ -15,19 +15,7 @@
  */
 package org.tinymediamanager.ui.tvshows;
 
-import java.awt.CardLayout;
-import java.util.ArrayList;
-
-import javax.swing.ImageIcon;
-import javax.swing.JMenu;
-import javax.swing.JMenuItem;
-import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
-import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
-
+import net.miginfocom.swing.MigLayout;
 import org.apache.commons.lang3.StringUtils;
 import org.tinymediamanager.Globals;
 import org.tinymediamanager.core.PostProcess;
@@ -48,7 +36,6 @@ import org.tinymediamanager.ui.IconManager;
 import org.tinymediamanager.ui.TmmLazyMenuAdapter;
 import org.tinymediamanager.ui.actions.ClearSimklSyncStateAction;
 import org.tinymediamanager.ui.components.MenuScroller;
-import org.tinymediamanager.ui.components.label.TmmMenuLabel;
 import org.tinymediamanager.ui.components.tabbedpane.MainTabbedPane;
 import org.tinymediamanager.ui.dialogs.PostProcessResultDialog;
 import org.tinymediamanager.ui.settings.TmmSettingsNode;
@@ -131,7 +118,17 @@ import org.tinymediamanager.ui.tvshows.panels.tvshow.TvShowMediaInformationPanel
 import org.tinymediamanager.ui.tvshows.panels.tvshow.TvShowTrailerPanel;
 import org.tinymediamanager.ui.tvshows.settings.TvShowSettingsNode;
 
-import net.miginfocom.swing.MigLayout;
+import javax.swing.ImageIcon;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import java.awt.CardLayout;
+import java.util.ArrayList;
 
 public class TvShowUIModule extends AbstractTmmUIModule {
   private static final String       ID       = "tvShows";
@@ -280,22 +277,6 @@ public class TvShowUIModule extends AbstractTmmUIModule {
 
   public TvShowSelectionModel getSelectionModel() {
     return tvShowSelectionModel;
-  }
-
-  @Override
-  public JPopupMenu getRenameButtonMenu() {
-    if (TvShowModuleManager.getInstance().getSettings().getRenamerProfiles().size() <= 1) {
-      return null;
-    }
-
-    JPopupMenu menu = new JPopupMenu(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.setToolTipText(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.add(new TmmMenuLabel(TmmResourceBundle.getString("tmm.renamewithprofile")));
-    menu.addSeparator();
-    for (String profile : TvShowModuleManager.getInstance().getSettings().getRenamerProfiles().keySet()) {
-      menu.add(new TvShowRenameWithProfileAction(profile));
-    }
-    return menu;
   }
 
   @Override
