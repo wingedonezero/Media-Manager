@@ -1,7 +1,7 @@
 /* ==========================================================================
-   Modern Dark Grid — plantilla d'exportació per a tinyMediaManager
-   Un sol full d'estils compartit entre la plantilla de Pel·lícules i la de
-   Sèries. Es copia literalment a cada carpeta de plantilla.
+   Modern Dark Grid — export template for tinyMediaManager
+   A single stylesheet shared by the Movies and TV Shows templates.
+   It is copied verbatim into each template folder.
    ========================================================================== */
 
 :root {
@@ -22,15 +22,81 @@
     --maxw: 1600px;
     --shadow: 0 8px 24px rgba(0, 0, 0, .45);
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --bg-rgb: 11, 11, 14;
+    --page-bg: #0b0b0e;
+    --line: #2a2a34;
+    --line-2: #23232c;
+    --line-3: #1c1c24;
+    --accent-ink: #1a1205;
+    --glass: rgba(0, 0, 0, .55);
+    --hair: rgba(255, 255, 255, .08);
+    --hover: rgba(255, 255, 255, .04);
+    --on-media: #ececed;
+    --on-media-dim: #b4b4be;
+    --warn-text: #e0a070;
+    color-scheme: dark;
+}
+
+/* Light theme (cream + amber). It follows the system (prefers-color-scheme) and the sun/moon button in the
+   header can force it: <html data-theme="light|dark">. Without JS the theme keeps following the system. */
+:root[data-theme="light"] {
+    --bg: #f6f1e7;
+    --bg-elev: #fbf8f1;
+    --card: #ffffff;
+    --card-hover: #fffaf0;
+    --text: #1f1c17;
+    --text-dim: #5d574b;
+    --text-faint: #716b5e;
+    --accent: #a35c00;
+    --accent-dim: #f1dcb4;
+    --ok: #0f7a54;
+    --warn: #c4203d;
+    --shadow: 0 8px 24px rgba(70, 50, 20, .14);
+    --bg-rgb: 246, 241, 231;
+    --page-bg: #f6f1e7;
+    --line: #e1d8c6;
+    --line-2: #ebe3d3;
+    --line-3: #f0eadc;
+    --accent-ink: #ffffff;
+    --glass: rgba(255, 255, 255, .72);
+    --hair: rgba(0, 0, 0, .08);
+    --hover: rgba(0, 0, 0, .05);
+    --warn-text: #a0551a;
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+        --bg: #f6f1e7;
+        --bg-elev: #fbf8f1;
+        --card: #ffffff;
+        --card-hover: #fffaf0;
+        --text: #1f1c17;
+        --text-dim: #5d574b;
+        --text-faint: #716b5e;
+        --accent: #a35c00;
+        --accent-dim: #f1dcb4;
+        --ok: #0f7a54;
+        --warn: #c4203d;
+        --shadow: 0 8px 24px rgba(70, 50, 20, .14);
+        --bg-rgb: 246, 241, 231;
+        --page-bg: #f6f1e7;
+        --line: #e1d8c6;
+        --line-2: #ebe3d3;
+        --line-3: #f0eadc;
+        --accent-ink: #ffffff;
+        --glass: rgba(255, 255, 255, .72);
+        --hair: rgba(0, 0, 0, .08);
+        --hover: rgba(0, 0, 0, .05);
+        --warn-text: #a0551a;
+        color-scheme: light;
+    }
 }
 
 * {
     box-sizing: border-box;
 }
 
-html {
-    color-scheme: dark;
-}
 
 body {
     margin: 0;
@@ -57,7 +123,7 @@ img {
 
 ::selection {
     background: var(--accent);
-    color: #1a1200;
+    color: var(--accent-ink);
 }
 
 /* focus visibility, accessible by keyboard */
@@ -74,14 +140,14 @@ img {
 }
 
 /* -------------------------------------------------------------------------
-   Capçalera / barra de cerca i filtres
+   Header / search bar and filters
    ------------------------------------------------------------------------- */
 
 .topbar {
     position: sticky;
     top: 0;
     z-index: 30;
-    background: linear-gradient(180deg, rgba(11, 11, 14, .98) 0%, rgba(11, 11, 14, .94) 70%, rgba(11, 11, 14, 0) 100%);
+    background: linear-gradient(180deg, rgba(var(--bg-rgb), .98) 0%, rgba(var(--bg-rgb), .94) 70%, rgba(var(--bg-rgb), 0) 100%);
     backdrop-filter: blur(6px);
     padding: 1.1rem 1.5rem .6rem;
 }
@@ -118,7 +184,7 @@ img {
 .crosslink {
     color: var(--text-dim);
     font-size: .85rem;
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     border-radius: 999px;
     padding: .3rem .8rem;
 }
@@ -150,7 +216,7 @@ img {
     width: 100%;
     padding: .55rem .8rem .55rem 2.1rem;
     border-radius: 999px;
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     background: var(--bg-elev);
     color: var(--text);
     font-size: .92rem;
@@ -165,7 +231,7 @@ img {
 }
 
 .filter-toggle {
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     background: var(--bg-elev);
     color: var(--text);
     border-radius: 999px;
@@ -181,12 +247,11 @@ img {
 
 .lang-switcher {
     display: flex;
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     border-radius: 999px;
     overflow: hidden;
     flex: none;
 }
-
 .lang-switcher button {
     border: 0;
     background: var(--bg-elev);
@@ -196,7 +261,7 @@ img {
     font-weight: 700;
     letter-spacing: .03em;
     cursor: pointer;
-    border-right: 1px solid #2a2a34;
+    border-right: 1px solid var(--line);
 }
 
 .lang-switcher button:last-child {
@@ -238,7 +303,7 @@ img {
 .filter-group input[type="range"] {
     background: var(--bg-elev);
     color: var(--text);
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     padding: .4rem .55rem;
     font-size: .85rem;
@@ -252,7 +317,7 @@ img {
 }
 
 .chip {
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     background: var(--bg-elev);
     color: var(--text-dim);
     border-radius: 999px;
@@ -268,7 +333,7 @@ img {
     color: var(--accent);
 }
 
-/* Gènere vetat (segon clic): vermell i ratllat */
+/* Excluded genre (second click): red and struck through */
 .chip.excluded {
     background: rgba(233, 69, 96, .15);
     border-color: var(--warn);
@@ -276,15 +341,14 @@ img {
     text-decoration: line-through;
 }
 
-/* Selector I / O dels gèneres */
+/* Genre AND / OR selector */
 .genre-mode {
     display: inline-flex;
     align-self: flex-start;
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     border-radius: 999px;
     overflow: hidden;
 }
-
 .genre-mode button {
     border: 0;
     background: var(--bg-elev);
@@ -297,7 +361,7 @@ img {
 
 .genre-mode button.active {
     background: var(--accent);
-    color: #1a1205;
+    color: var(--accent-ink);
 }
 
 .filter-hint {
@@ -316,7 +380,7 @@ img {
 }
 
 .az-btn {
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     background: var(--bg-elev);
     color: var(--text-dim);
     border-radius: var(--radius-sm);
@@ -341,6 +405,29 @@ img {
     color: var(--accent);
 }
 
+/* Very narrow screens: the letters turn into a one-line dropdown */
+.az-select {
+    display: none;
+    height: 2.2rem;
+    padding: 0 .7rem;
+    background: var(--bg-elev);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-size: .85rem;
+    font-weight: 600;
+}
+
+@media (max-width: 560px) {
+    .az-bar .az-btn {
+        display: none;
+    }
+
+    .az-bar .az-select {
+        display: block;
+    }
+}
+
 .clear-filters {
     align-self: flex-end;
     background: none;
@@ -352,7 +439,7 @@ img {
 }
 
 /* -------------------------------------------------------------------------
-   Graella de targetes
+   Card grid
    ------------------------------------------------------------------------- */
 
 .grid {
@@ -377,9 +464,9 @@ img {
     display: block;
 }
 
-/* Pastilla "filtrant per Actor/Director/Estudi: X" (no s'usa en aquesta
-   plantilla de Col·leccions, però es manté el mateix CSS que a Películas
-   i Series per si en el futur cal reutilitzar-la aquí). */
+/* "Filtering by Actor/Director/Studio: X" pill (not used in this
+   Collections template, but the CSS is kept the same as in Movies
+   and TV Shows in case it is reused here in the future). */
 .active-filter-pill {
     max-width: var(--maxw);
     margin: 0 auto;
@@ -390,7 +477,6 @@ img {
 .active-filter-pill[hidden] {
     display: none;
 }
-
 .active-filter-pill-inner {
     display: inline-flex;
     align-items: center;
@@ -402,7 +488,6 @@ img {
     font-size: .82rem;
     font-weight: 600;
 }
-
 .active-filter-pill-inner button {
     border: 0;
     background: rgba(0, 0, 0, .25);
@@ -452,8 +537,8 @@ img {
     object-fit: cover;
 }
 
-/* Pila d'imatges: només es veu la primera (fem servir la portada de la
-   primera pel·lícula d'una col·lecció com a miniatura representativa). */
+/* Image stack: only the first one is visible (the poster of the
+   first movie of a collection is used as its thumbnail). */
 .poster-stack {
     position: absolute;
     inset: 0;
@@ -485,7 +570,7 @@ img {
     bottom: .5rem;
     left: .5rem;
     background: rgba(0, 0, 0, .7);
-    color: var(--text);
+    color: var(--on-media);
     white-space: nowrap;
 }
 
@@ -493,10 +578,10 @@ img {
     top: .5rem;
     left: .5rem;
     background: var(--accent);
-    color: #1a1205;
+    color: var(--accent-ink);
 }
 
-/* Banderes d'idioma (cercles) */
+/* Language flags (circles) */
 .lang-flags {
     display: inline-flex;
     gap: .25rem;
@@ -509,7 +594,6 @@ img {
     right: .5rem;
     z-index: 2;
 }
-
 .lang-flag {
     width: 1.35rem;
     height: 1.35rem;
@@ -517,7 +601,7 @@ img {
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, .55);
     box-shadow: 0 1px 4px rgba(0, 0, 0, .6);
-    background: #2a2a34;
+    background: var(--line);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -558,7 +642,7 @@ img {
     bottom: .5rem;
     right: .5rem;
     background: rgba(0, 0, 0, .7);
-    color: var(--text-dim);
+    color: var(--on-media-dim);
     max-width: 62%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -580,7 +664,6 @@ img {
 .card:hover .overlay, .card:focus-within .overlay {
     opacity: 1;
 }
-
 .card .overlay p {
     margin: 0;
     font-size: .82rem;
@@ -596,7 +679,6 @@ img {
 .card .meta {
     padding: .55rem .65rem .7rem;
 }
-
 .card .meta .title {
     font-size: .88rem;
     font-weight: 600;
@@ -612,7 +694,7 @@ img {
 }
 
 /* -------------------------------------------------------------------------
-   Pàgina de detall
+   Detail page
    ------------------------------------------------------------------------- */
 
 .hero {
@@ -623,12 +705,11 @@ img {
     display: flex;
     align-items: flex-end;
 }
-
 .hero::before {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(11, 11, 14, .25) 0%, rgba(11, 11, 14, .55) 55%, var(--bg) 100%);
+    background: linear-gradient(180deg, rgba(11, 11, 14, .25) 0%, rgba(11, 11, 14, .55) 55%, var(--page-bg) 100%);
 }
 
 .back-btn {
@@ -636,7 +717,7 @@ img {
     top: 1rem;
     left: 1rem;
     z-index: 5;
-    background: rgba(0, 0, 0, .55);
+    background: var(--glass);
     border-radius: 999px;
     width: 2.2rem;
     height: 2.2rem;
@@ -649,6 +730,36 @@ img {
     width: 1.1rem;
     height: 1.1rem;
     fill: var(--text);
+}
+
+/* Links to the landing page and the statistics (only if config.js enables them) */
+.hero-links {
+    position: absolute;
+    top: 1rem;
+    left: 3.9rem;
+    z-index: 5;
+    display: flex;
+    gap: .4rem;
+}
+
+.hero-links .crosslink {
+    background: var(--glass);
+    border-color: transparent;
+    color: var(--text);
+    height: 2.2rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 .9rem;
+}
+
+.hero-links .crosslink:hover {
+    border-color: var(--accent);
+}
+
+@media (max-width: 560px) {
+    .hero-links .crosslink.stats {
+        display: none;
+    }
 }
 
 .hero .lang-switcher {
@@ -678,7 +789,7 @@ img {
     border-radius: var(--radius);
     overflow: hidden;
     box-shadow: var(--shadow);
-    border: 1px solid rgba(255, 255, 255, .08);
+    border: 1px solid var(--hair);
 }
 
 .hero-info h1 {
@@ -698,10 +809,9 @@ img {
     gap: .4rem;
     margin-bottom: .7rem;
 }
-
 .badge-row .pill {
     background: var(--bg-elev);
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     border-radius: 999px;
     padding: .2rem .7rem;
     font-size: .78rem;
@@ -763,7 +873,7 @@ img {
 
 .tech-table td {
     padding: .35rem 0;
-    border-bottom: 1px solid #23232c;
+    border-bottom: 1px solid var(--line-2);
 }
 
 .tech-table td:first-child {
@@ -781,7 +891,6 @@ img {
 .season-block {
     margin-bottom: 1.4rem;
 }
-
 .season-title {
     display: flex;
     align-items: center;
@@ -789,7 +898,7 @@ img {
     cursor: pointer;
     font-weight: 700;
     padding: .6rem .2rem;
-    border-bottom: 1px solid #23232c;
+    border-bottom: 1px solid var(--line-2);
 }
 
 .season-title .arrow {
@@ -809,7 +918,7 @@ img {
     display: flex;
     gap: .9rem;
     padding: .7rem .2rem;
-    border-bottom: 1px solid #1c1c24;
+    border-bottom: 1px solid var(--line-3);
 }
 
 .episode .ep-thumb {
@@ -858,6 +967,20 @@ footer.site-footer {
     padding: 1.5rem 0 3rem;
 }
 
+/* Footer: config.js "footer" = "credit" (default) | "plain" (no author) | "none" (no footer) */
+footer.site-footer a {
+    color: inherit;
+    text-decoration: none;
+}
+
+footer.site-footer a:hover {
+    text-decoration: underline;
+}
+
+.mg-footer-plain .mg-credit, .mg-footer-none footer.site-footer {
+    display: none;
+}
+
 @media (max-width: 900px) {
     .detail-body {
         grid-template-columns: 1fr;
@@ -885,7 +1008,7 @@ footer.site-footer {
     }
 }
 
-/* Versions del mateix títol (fitxa) */
+/* Versions of the same title (detail page) */
 .versions-box {
     margin: 1.2rem 0 0;
 }
@@ -905,7 +1028,7 @@ footer.site-footer {
 
 .version-item {
     background: var(--card);
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     border-radius: 10px;
     padding: .6rem .8rem;
     display: flex;
@@ -943,7 +1066,7 @@ footer.site-footer {
 .version-main .pill.pill-current {
     background: var(--accent);
     border-color: var(--accent);
-    color: #1a1205;
+    color: var(--accent-ink);
 }
 
 .version-meta {
@@ -957,7 +1080,7 @@ footer.site-footer {
 
 .version-main .pill {
     background: var(--bg-elev);
-    border: 1px solid #2a2a34;
+    border: 1px solid var(--line);
     border-radius: 999px;
     padding: .1rem .6rem;
     color: var(--text-dim);
@@ -979,7 +1102,7 @@ footer.site-footer {
 .versions-warn {
     margin: .7rem 0 0;
     font-size: .8rem;
-    color: #e0a070;
+    color: var(--warn-text);
 }
 
 .select-pair {
@@ -1012,4 +1135,109 @@ footer.site-footer {
 
 .lang-chip.active small {
     color: inherit;
+}
+
+/* The detail page has a cinematic header over the fanart: it stays DARK in the light theme too (white text
+   over any photo is the only thing that is always readable). At the bottom it fades into the page colour. */
+.hero {
+    --bg-elev: #131318;
+    --card: #1b1b22;
+    --card-hover: #232330;
+    --text: #ececed;
+    --text-dim: #b4b4be;
+    --text-faint: #8a8a96;
+    --accent: #f5a623;
+    --accent-dim: #7a5518;
+    --accent-ink: #1a1205;
+    --line: #2a2a34;
+    --line-2: #23232c;
+    --glass: rgba(0, 0, 0, .55);
+    --hair: rgba(255, 255, 255, .08);
+    --shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    --hover: rgba(255, 255, 255, .04);
+    color-scheme: dark;
+    color: var(--text);
+}
+
+:root[data-theme="light"] .hero::before {
+    background: linear-gradient(180deg, rgba(11, 11, 14, .3) 0%, rgba(11, 11, 14, .62) 70%, rgba(11, 11, 14, .62) 90%, var(--page-bg) 100%);
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) .hero::before {
+        background: linear-gradient(180deg, rgba(11, 11, 14, .3) 0%, rgba(11, 11, 14, .62) 70%, rgba(11, 11, 14, .62) 90%, var(--page-bg) 100%);
+    }
+}
+
+/* Sun/moon theme button (inside the language selector) */
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.theme-toggle svg {
+    width: 1.45em;
+    height: 1.45em;
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.theme-toggle .i-sun {
+    display: none;
+}
+
+:root[data-theme="light"] .theme-toggle .i-sun {
+    display: block;
+}
+
+:root[data-theme="light"] .theme-toggle .i-moon {
+    display: none;
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) .theme-toggle .i-sun {
+        display: block;
+    }
+
+    :root:not([data-theme="dark"]) .theme-toggle .i-moon {
+        display: none;
+    }
+}
+
+/* Poster badges switched off in config.js (badges: { ... }, see TMM_BADGES in app.js).
+   Only what is drawn over the poster is hidden; the filters keep working. */
+.mg-hide-quality .poster-link > .badge.quality:not(.seasons),
+.mg-hide-seasons .poster-link > .badge.seasons,
+.mg-hide-languages .poster-link > .lang-flags,
+.mg-hide-versions .poster-link > .badge.versions,
+.mg-hide-shared-warning .poster-link > .badge.shared-warn,
+.mg-hide-hover .card .overlay {
+    display: none;
+}
+
+/* Watched (badges.watched, off by default): ✓ on the poster, "7/24" for a TV show in progress */
+.badge.watched {
+    bottom: .5rem;
+    right: .5rem;
+    background: var(--ok);
+    color: var(--bg);
+}
+
+.badge.watched.partial {
+    background: rgba(0, 0, 0, .7);
+    color: var(--on-media);
+}
+
+.pill-watched[hidden] {
+    display: none;
+}
+
+.badge-row .pill.pill-watched {
+    color: var(--ok);
+    border-color: var(--ok);
 }

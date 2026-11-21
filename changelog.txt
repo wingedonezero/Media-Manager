@@ -10,6 +10,7 @@ x [TV shows] fixed downloading episode thumbs when using the universal scraper #
 x [UI] improved sorting of media files
 x [UI] avoid showing draw errors for faulty SVG images #3402
 x [Mediainfo] parse media files in bounded chunks to avoid hangs on problematic files #3394
+x [Template] updated the templates: ModernMovies, ModernCollections and ModernTVShows - thx @Johnnydement
 
 
 Version 5.3.5
