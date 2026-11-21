@@ -671,7 +671,7 @@ public class MovieRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+          ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -862,7 +862,7 @@ public class MovieRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+          ImageCache.cacheImageAsync(gfx);
       }
     }
 

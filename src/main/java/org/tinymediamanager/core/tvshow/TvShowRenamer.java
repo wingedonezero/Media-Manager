@@ -15,33 +15,15 @@
  */
 package org.tinymediamanager.core.tvshow;
 
-import static org.tinymediamanager.core.MediaFileType.SEASON_BANNER;
-import static org.tinymediamanager.core.MediaFileType.SEASON_FANART;
-import static org.tinymediamanager.core.MediaFileType.SEASON_POSTER;
-import static org.tinymediamanager.core.MediaFileType.SEASON_THUMB;
-import static org.tinymediamanager.core.Utils.deleteEmptyFolders;
-
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-
+import com.floreysoft.jmte.Engine;
+import com.floreysoft.jmte.NamedRenderer;
+import com.floreysoft.jmte.RenderFormatInfo;
+import com.floreysoft.jmte.extended.ChainedNamedRenderer;
+import com.floreysoft.jmte.message.DefaultErrorHandler;
+import com.floreysoft.jmte.message.ErrorMessage;
+import com.floreysoft.jmte.message.ParseException;
+import com.floreysoft.jmte.message.ResourceBundleMessage;
+import com.floreysoft.jmte.token.Token;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -96,15 +78,32 @@ import org.tinymediamanager.core.tvshow.filenaming.TvShowSeasonThumbNaming;
 import org.tinymediamanager.scraper.util.ListUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
 
-import com.floreysoft.jmte.Engine;
-import com.floreysoft.jmte.NamedRenderer;
-import com.floreysoft.jmte.RenderFormatInfo;
-import com.floreysoft.jmte.extended.ChainedNamedRenderer;
-import com.floreysoft.jmte.message.DefaultErrorHandler;
-import com.floreysoft.jmte.message.ErrorMessage;
-import com.floreysoft.jmte.message.ParseException;
-import com.floreysoft.jmte.message.ResourceBundleMessage;
-import com.floreysoft.jmte.token.Token;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import static org.tinymediamanager.core.MediaFileType.SEASON_BANNER;
+import static org.tinymediamanager.core.MediaFileType.SEASON_FANART;
+import static org.tinymediamanager.core.MediaFileType.SEASON_POSTER;
+import static org.tinymediamanager.core.MediaFileType.SEASON_THUMB;
+import static org.tinymediamanager.core.Utils.deleteEmptyFolders;
 
 /**
  * The TvShowRenamer Works on per MediaFile basis
@@ -348,7 +347,7 @@ public class TvShowRenamer {
             // ######################################################################
             if (Settings.getInstance().isImageCache()) {
               for (MediaFile gfx : show.getMediaFiles()) {
-                ImageCache.cacheImageSilently(gfx, false);
+                ImageCache.cacheImageAsync(gfx);
               }
             }
           }
@@ -485,7 +484,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -894,7 +893,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : tvShow.getMediaFiles()) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -1197,7 +1196,7 @@ public class TvShowRenamer {
         // ######################################################################
         if (Settings.getInstance().isImageCache()) {
           for (MediaFile gfx : e.getMediaFiles()) {
-            ImageCache.cacheImageSilently(gfx, false);
+            ImageCache.cacheImageAsync(gfx);
           }
         }
       }
@@ -1365,7 +1364,7 @@ public class TvShowRenamer {
             // ######################################################################
             if (Settings.getInstance().isImageCache()) {
               for (MediaFile gfx : tvShow.getMediaFiles()) {
-                ImageCache.cacheImageSilently(gfx, false);
+                ImageCache.cacheImageAsync(gfx);
               }
             }
           }
@@ -1412,7 +1411,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -1460,7 +1459,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -1558,7 +1557,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
