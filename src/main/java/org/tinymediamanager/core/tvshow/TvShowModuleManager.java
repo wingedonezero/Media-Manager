@@ -428,6 +428,14 @@ public final class TvShowModuleManager implements ITmmModule {
     writePendingChanges(false);
   }
 
+  /**
+   * immediately writes all pending changes to the database <br>
+   * <b>Should only be used for unit testing et all!</b><br>
+   */
+  void flushPendingChanges() {
+    writePendingChanges(true);
+  }
+
   private synchronized void writePendingChanges(boolean force) {
     if (mvStore == null || mvStore.isClosed() || pendingChanges.isEmpty()) {
       return;
@@ -548,6 +556,22 @@ public final class TvShowModuleManager implements ITmmModule {
   }
 
   /**
+   * gets the raw JSON out of the DB from the specified season <br>
+   * <b>Should only be used for unit testing et all!</b><br>
+   */
+  String getSeasonJsonFromDB(TvShowSeason season) {
+    return seasonMap.get(season.getDbId());
+  }
+
+  /**
+   * gets the raw JSON out of the DB from the specified episode <br>
+   * <b>Should only be used for unit testing et all!</b><br>
+   */
+  String getEpisodeJsonFromDB(TvShowEpisode episode) {
+    return episodeMap.get(episode.getDbId());
+  }
+
+  /**
    * dumps a whole TV show to logfile
    * 
    * @param tvShow
@@ -616,6 +640,14 @@ public final class TvShowModuleManager implements ITmmModule {
       return;
     }
 
+    // do not accept TV shows which are not (or no longer) part of the TV show list - this happens when a still
+    // running task saves a show after it has been removed from the database, which would resurrect it as a
+    // zombie entry in the DB and pin it in memory
+    if (!getTvShowList().getTvShows().contains(tvShow)) {
+      LOGGER.debug("Not saving TV show '{}'/'{}' - it has been removed from the TV show list", tvShow.getTitle(), tvShow.getPath());
+      return;
+    }
+
     // write movie to DB
     try {
       lock.writeLock().lock();
@@ -645,6 +677,16 @@ public final class TvShowModuleManager implements ITmmModule {
   void persistSeason(TvShowSeason season) {
     if (!enabled) {
       // do not accept saving objects when not enabled
+      return;
+    }
+
+    // do not accept seasons which are not (or no longer) wired into a living TV show - this happens when a still
+    // running task saves a season after its show has been removed from the database, which would resurrect it as
+    // a zombie entry in the DB and pin it in memory
+    TvShow seasonTvShow = season.getTvShow();
+    if (seasonTvShow == null || !getTvShowList().getTvShows().contains(seasonTvShow) || !seasonTvShow.getSeasons().contains(season)) {
+      LOGGER.debug("Not saving season {} of '{}' - it is not wired into the TV show list", season.getSeason(),
+          seasonTvShow == null ? "?" : seasonTvShow.getTitle());
       return;
     }
 
@@ -689,6 +731,16 @@ public final class TvShowModuleManager implements ITmmModule {
         LOGGER.debug("Tried to save episode '{}' without real MF", episode.getTitle(), e);
         return;
       }
+    }
+
+    // do not accept episodes which are not (or no longer) wired into a living TV show - this happens when a still
+    // running task saves an episode after it has been removed from the database, which would resurrect it as a
+    // zombie entry in the DB and pin it in memory
+    TvShow episodeTvShow = episode.getTvShow();
+    if (episodeTvShow == null || !getTvShowList().getTvShows().contains(episodeTvShow) || !episodeTvShow.getEpisodes().contains(episode)) {
+      LOGGER.debug("Not saving episode '{}' of '{}' - it is not wired into the TV show list", episode.getTitle(),
+          episodeTvShow == null ? "?" : episodeTvShow.getTitle());
+      return;
     }
 
     try {

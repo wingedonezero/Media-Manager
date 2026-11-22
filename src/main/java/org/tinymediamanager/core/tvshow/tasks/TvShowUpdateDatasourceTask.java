@@ -1203,8 +1203,8 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
                 episode.merge(vsMetaEP); // merge VSmeta infos
                 episode.merge(xmlEP); // merge XML infos
 
-                episode.saveToDb();
                 tvShow.addEpisode(episode);
+                episode.saveToDb();
               }
               continue; // with next video MF
             }
@@ -1334,8 +1334,8 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
                 episode.setTitle(xmlEP.getTitle());
               }
 
-              episode.saveToDb();
               tvShow.addEpisode(episode);
+              episode.saveToDb();
             }
           }
           else {
@@ -1407,8 +1407,8 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
               episode.setTitle(xmlEP.getTitle());
             }
 
-            episode.saveToDb();
             tvShow.addEpisode(episode);
+            episode.saveToDb();
           }
         } // end creation of new episodes
         else {

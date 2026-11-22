@@ -215,6 +215,8 @@ public abstract class TmmTask implements Runnable, TmmTaskHandle, TmmFeature {
   public final void run() {
     // is this task active at all?
     if (!isFeatureEnabled()) {
+      // properly finish the task, otherwise it would linger in the task list forever
+      finish();
       return;
     }
 
