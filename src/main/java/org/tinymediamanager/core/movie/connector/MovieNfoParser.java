@@ -1942,12 +1942,12 @@ public class MovieNfoParser {
 
     // movieset; since (at least) Emby is able to provide more sets, we need to take sure to use the _best_ possible set
     // for Emby this is the one with a "tmdbcolid" provided
-    Set set = sets.stream().filter(entry -> entry.tmdbId > 0).findFirst().orElse(null);
+    Set set = sets.stream().filter(entry -> StringUtils.isNotBlank(entry.name) && entry.tmdbId > 0).findFirst().orElse(null);
     if (set == null) {
-      // no one with a tmdbcolid? just use the first one
-      set = sets.stream().findFirst().orElse(null);
+      // no one with a tmdbcolid? just use the first one with a name
+      set = sets.stream().filter(entry -> StringUtils.isNotBlank(entry.name)).findFirst().orElse(null);
     }
-    if (set != null && StringUtils.isNotEmpty(set.name)) {
+    if (set != null && StringUtils.isNotBlank(set.name)) {
       // search for that movieset
       MovieList movieList = MovieModuleManager.getInstance().getMovieList();
 
