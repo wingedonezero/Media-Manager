@@ -476,7 +476,6 @@ public class MovieNfoParser {
   private Void parseSet() {
     supportedElements.add("sets");
     supportedElements.add("set");
-    supportedElements.add("collectionnumber");
 
     // old mp style:
     // <sets> <set order="1">set name</set> </sets>
@@ -531,14 +530,6 @@ public class MovieNfoParser {
           sets.add(set);
         }
       }
-    }
-
-    // Jellyfin style: <collectionnumber>123</collectionnumber>
-    element = getSingleElement(root, "collectionnumber");
-    if (element != null) {
-      Set set = new Set();
-      set.tmdbId = MetadataUtil.parseInt(element.ownText(), 0);
-      sets.add(set);
     }
 
     return null;
@@ -812,6 +803,7 @@ public class MovieNfoParser {
     supportedElements.add("ids");
     supportedElements.add("tmdbcollectionid"); // add the lowercase variant to supported elements, since we have an LC contains check
     supportedElements.add("tmdbCollectionId"); // but write the camelCase
+    supportedElements.add("collectionnumber");
     supportedElements.add("uniqueid");
 
     // id tag & check against imdb pattern (otherwise we cannot say for which provider this id is)
@@ -908,7 +900,18 @@ public class MovieNfoParser {
     element = getSingleElement(root, "tmdbCollectionId");
     if (element != null) {
       try {
-        ids.put(MediaMetadata.TMDB_SET, MetadataUtil.parseInt(element.ownText()));
+        ids.putIfAbsent(MediaMetadata.TMDB_SET, MetadataUtil.parseInt(element.ownText()));
+      }
+      catch (NumberFormatException ignored) {
+        // just ignore
+      }
+    }
+
+    // Jellyfin style: <collectionnumber>123</collectionnumber>
+    element = getSingleElement(root, "collectionnumber");
+    if (element != null) {
+      try {
+        ids.putIfAbsent(MediaMetadata.TMDB_SET, MetadataUtil.parseInt(element.ownText()));
       }
       catch (NumberFormatException ignored) {
         // just ignore
