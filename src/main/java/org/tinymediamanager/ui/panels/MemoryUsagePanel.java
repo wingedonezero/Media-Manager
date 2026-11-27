@@ -219,6 +219,7 @@ class MemoryUsagePanel extends JPanel {
    * - If the rolling average exceeds the threshold, the bar is painted with a warning color.<br>
    * - Otherwise, the bar uses the default background accent color.
    * </p>
+   * The topmost pixel row is left unpainted so that the status bar's separator line stays visible; the bar itself is flush with the bottom edge.
    */
   @Override
   public void paintComponent(Graphics g) {
@@ -236,7 +237,8 @@ class MemoryUsagePanel extends JPanel {
     else {
       g.setColor(UIManager.getColor("Panel.tmmAlternateBackground"));
     }
-    g.fillRect(0, 0, usedBarLength, size.height - 1);
+    // leave the top pixel row free for the status bar's separator line
+    g.fillRect(0, 1, usedBarLength, size.height - 1);
 
     // text
     super.paintComponent(g);
