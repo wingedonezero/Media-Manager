@@ -15,20 +15,20 @@
  */
 package org.tinymediamanager.ui.moviesets.actions;
 
-import java.awt.event.ActionEvent;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
 import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.entities.Movie;
 import org.tinymediamanager.core.movie.entities.MovieSet;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.tasks.MovieRenameTask;
 import org.tinymediamanager.core.threading.TmmTaskManager;
 import org.tinymediamanager.core.threading.TmmThreadPool;
 import org.tinymediamanager.ui.actions.TmmAction;
 import org.tinymediamanager.ui.moviesets.MovieSetUIModule;
+
+import java.awt.event.ActionEvent;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * The class {@link MovieSetRenameWithProfileAction}. To rename movies of movie sets with a specific renamer profile

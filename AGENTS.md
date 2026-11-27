@@ -22,4 +22,4 @@ tinyMediaManager is a Java media management tool that organizes metadata, artwor
 - Git workflow and commit format: [docs/GIT.md](docs/GIT.md)
 
 Always answer in the language of the question. Code and comments must be in English. Use English for all commit
-messages, PRs, and issues.
+messages, PRs, and issues. Never ever do a commit or create a PR/issue directly without being asked to do so.

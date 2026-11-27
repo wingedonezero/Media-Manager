@@ -16,16 +16,16 @@
 
 package org.tinymediamanager.core.tvshow;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import org.junit.Test;
+import org.tinymediamanager.core.Utils;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 
-import org.junit.Test;
-import org.tinymediamanager.core.Utils;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class TvShowSettingsTest extends BasicTvShowTest {
 
@@ -67,6 +67,7 @@ public class TvShowSettingsTest extends BasicTvShowTest {
     Path settingsFolder = getWorkFolder().resolve("settings/tvshow_renamer_loading");
     TvShowSettings settings = TvShowSettings.getInstance(settingsFolder.toAbsolutePath().toString());
     assertThat(settings.getTvShowDataSource()).isNotEmpty();
+      assertThat(settings.isSeasonArtworkIncludeTvShowArtwork()).isFalse();
   }
 
   @Test
@@ -301,4 +302,16 @@ public class TvShowSettingsTest extends BasicTvShowTest {
     assertThat(config).contains("\"episodePattern\" : \"${episode.title}\"");
     assertThat(config).contains("\"id\" : \"" + customColumn.getId() + "\"");
   }
+
+    @Test
+    public void testSeasonArtworkIncludeTvShowArtwork() {
+        TvShowSettings settings = TvShowSettings.getInstance();
+        boolean previousValue = settings.isSeasonArtworkIncludeTvShowArtwork();
+        try {
+            settings.setSeasonArtworkIncludeTvShowArtwork(true);
+            assertThat(settings.isSeasonArtworkIncludeTvShowArtwork()).isTrue();
+        } finally {
+            settings.setSeasonArtworkIncludeTvShowArtwork(previousValue);
+        }
+    }
 }

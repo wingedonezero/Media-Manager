@@ -16,17 +16,18 @@
 
 package org.tinymediamanager.core.movie;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import org.junit.After;
+import org.junit.Test;
+import org.tinymediamanager.core.Utils;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-import org.junit.After;
-import org.junit.Test;
-import org.tinymediamanager.core.Utils;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class MovieSettingsTest extends BasicMovieTest {
 

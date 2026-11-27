@@ -101,6 +101,7 @@ import org.tinymediamanager.scraper.util.MetadataUtil;
 import org.tinymediamanager.scraper.util.ParserUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
 import org.tinymediamanager.thirdparty.KodiRPC;
+import org.tinymediamanager.thirdparty.MediaInfoTimeoutWrapper;
 import org.tinymediamanager.thirdparty.VSMeta;
 import org.tinymediamanager.thirdparty.trakttv.TvShowSyncTraktTvTask;
 
@@ -141,30 +142,54 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
   private final ReentrantReadWriteLock           fileLock          = new ReentrantReadWriteLock();
 
   /**
-   * Instantiates a new scrape task - to update a single datasource
+   * Creates a task which updates all data sources from the current settings.
+   *
+   * @return the task
    */
-  public TvShowUpdateDatasourceTask() {
-    super(TmmResourceBundle.getString("update.datasource"));
-    tvShowList = TvShowModuleManager.getInstance().getTvShowList();
-    settings = TvShowModuleManager.getInstance().getSettings();
-
-    List<Path> foldersToUpdate = new ArrayList<>();
-    for (String ds : settings.getTvShowDataSource()) {
+  public static TvShowUpdateDatasourceTask forAllDataSources() {
+    List<Path> dataSources = new ArrayList<>();
+    for (String ds : TvShowModuleManager.getInstance().getSettings().getTvShowDataSource()) {
       if (StringUtils.isNotBlank(ds)) {
-        foldersToUpdate.add(Paths.get(ds));
+        dataSources.add(Paths.get(ds));
       }
     }
 
-    init(foldersToUpdate);
+    return forDataSources(dataSources);
   }
 
   /**
-   * Instantiates a new scrape task - to update a single datasource
+   * Creates a task which updates the given configured data sources.
    *
-   * @param folders
-   *          the data sources to start the task for
+   * @param dataSources the data sources to update
+   * @return the task
    */
-  public TvShowUpdateDatasourceTask(@NotNull Collection<Path> folders) {
+  public static TvShowUpdateDatasourceTask forDataSources(Collection<Path> dataSources) {
+    return new TvShowUpdateDatasourceTask(dataSources);
+  }
+
+  /**
+   * Creates a task which updates the given TV show folders.
+   *
+   * @param tvShowFolders
+   *          the TV show folders to update
+   * @return the task
+   */
+  public static TvShowUpdateDatasourceTask forTvShows(Collection<Path> tvShowFolders) {
+    return new TvShowUpdateDatasourceTask(tvShowFolders);
+  }
+
+  /**
+   * Creates a task which scans the given paths and all their sub-paths.
+   *
+   * @param paths
+   *          the paths to scan
+   * @return the task
+   */
+  public static TvShowUpdateDatasourceTask forPaths(Collection<Path> paths) {
+    return new TvShowUpdateDatasourceTask(paths);
+  }
+
+  private TvShowUpdateDatasourceTask(Collection<Path> folders) {
     super(TmmResourceBundle.getString("update.datasource"));
     tvShowList = TvShowModuleManager.getInstance().getTvShowList();
     settings = TvShowModuleManager.getInstance().getSettings();
@@ -510,7 +535,7 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
 
       LOGGER.info("Getting Mediainfo...");
 
-      initThreadPool(2, "mediainfo");
+      initThreadPool(MediaInfoTimeoutWrapper.getMaxThreads(), "mediainfo");
       setTaskName(TmmResourceBundle.getString("update.mediainfo"));
       setTaskDescription(null);
       setWorkUnits(0);
@@ -1178,8 +1203,8 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
                 episode.merge(vsMetaEP); // merge VSmeta infos
                 episode.merge(xmlEP); // merge XML infos
 
-                episode.saveToDb();
                 tvShow.addEpisode(episode);
+                episode.saveToDb();
               }
               continue; // with next video MF
             }
@@ -1309,8 +1334,8 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
                 episode.setTitle(xmlEP.getTitle());
               }
 
-              episode.saveToDb();
               tvShow.addEpisode(episode);
+              episode.saveToDb();
             }
           }
           else {
@@ -1382,8 +1407,8 @@ public class TvShowUpdateDatasourceTask extends TmmThreadPool {
               episode.setTitle(xmlEP.getTitle());
             }
 
-            episode.saveToDb();
             tvShow.addEpisode(episode);
+            episode.saveToDb();
           }
         } // end creation of new episodes
         else {

@@ -75,7 +75,6 @@ import org.tinymediamanager.ui.actions.ShowChangelogAction;
 import org.tinymediamanager.ui.actions.UnlockAction;
 import org.tinymediamanager.ui.components.toolbar.ToolbarButton;
 import org.tinymediamanager.ui.dialogs.ActivityLogDialog;
-import org.tinymediamanager.ui.dialogs.FullLogDialog;
 import org.tinymediamanager.ui.dialogs.MessageHistoryDialog;
 import org.tinymediamanager.ui.dialogs.SettingsDialog;
 import org.tinymediamanager.ui.dialogs.TagManagerDialog;
@@ -337,14 +336,6 @@ public class MainMenuPanel extends JPanel {
         LOGGER.trace("if you see that, we're now on TRACE logging level ;)");
       });
       debugMenu.add(trace);
-
-      JMenuItem traceLogs = new JMenuItem("Show all logs from this session");
-      debugMenu.add(traceLogs);
-      traceLogs.addActionListener(arg0 -> {
-        JDialog logDialog = new FullLogDialog();
-        logDialog.setLocationRelativeTo(MainWindow.getInstance());
-        logDialog.setVisible(true);
-      });
 
       menu.add(debugMenu);
     }

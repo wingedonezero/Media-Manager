@@ -14,6 +14,10 @@
 	<a class="back-btn" href="../movielist.html" title="Volver al listado" data-i18n-title="backToList">
 		<svg viewBox="0 0 512 512"><path d="M401.4 224h-214l83-79.4c11.9-12.5 11.9-32.7 0-45.2s-31.2-12.5-43.2 0L89 233.4c-6 5.8-9 13.7-9 22.4v.4c0 8.7 3 16.6 9 22.4l138.1 134c12 12.5 31.3 12.5 43.2 0 11.9-12.5 11.9-32.7 0-45.2l-83-79.4h214c16.9 0 30.6-14.3 30.6-32 .1-18-13.6-32-30.5-32z"/></svg>
 	</a>
+	<div class="hero-links">
+		<a class="crosslink" href="../../index.html" data-route="home" data-root="../../" data-rest="" data-i18n="toHome">⌂ Inicio</a>
+		<a class="crosslink stats" href="../../stats.html" data-route="stats" data-root="../../" data-rest="" data-i18n="toStats">Estadísticas</a>
+	</div>
 	<div class="lang-switcher" id="langSwitcher">
 		<button type="button" data-lang="ca">CA</button>
 		<button type="button" data-lang="es">ES</button>
@@ -31,12 +35,13 @@
 				${if movie.runtime}<span class="pill">${movie.runtime} min</span>${end}
 				${if movie.certification}<span class="pill">${movie.certification}</span>${end}
 				${if movie.edition}<span class="pill">${movie.edition}</span>${end}
+				${if movie.watched}<span class="pill pill-watched" hidden>✓ <span data-i18n="watchedLabel">Visto</span></span>${end}
 			</div>
 			<div class="genre-row">
 				${foreach movie.genres genre}<a class="chip" href="../movielist.html?genre=${genre}">${genre}</a>${end}
 			</div>
 			${if movie.movieSet}
-			<p><a class="chip" href="../../collections/${movie.movieSet}/movieset.html" data-route="collections" data-root="../../" data-rest="${movie.movieSet}/movieset.html"><span data-i18n="collectionPrefix">📚 Colección: </span>${movie.movieSet}</a></p>
+			<p><a class="chip" href="../../collections/${movie.movieSet;filename(escape=true)}/movieset.html" data-route="collections" data-root="../../" data-rest="${movie.movieSet;filename(escape=true)}/movieset.html"><span data-i18n="collectionPrefix">📚 Colección: </span>${movie.movieSet}</a></p>
 			${end}
 		</div>
 	</div>
@@ -73,7 +78,7 @@
 	</aside>
 </div>
 
-<footer class="site-footer" data-i18n="footer">Generado con tinyMediaManager · plantilla Modern Grid</footer>
+<footer class="site-footer"><span data-i18n="footerPre">Generado con</span> <a href="https://www.tinymediamanager.org" target="_blank" rel="noopener">tinyMediaManager</a> · <a href="https://github.com/johnnydement/tmm-modern-grid" target="_blank" rel="noopener"><span data-i18n="footerTemplate">plantilla Modern Grid</span></a><span class="mg-credit"> <span data-i18n="creditBy">de</span> <a href="https://jo.cat/johnnydement" target="_blank" rel="noopener">Johnnydement</a></span></footer>
 <script src="../../config.js"></script>
 <script src="../app.js"></script>
 </body>

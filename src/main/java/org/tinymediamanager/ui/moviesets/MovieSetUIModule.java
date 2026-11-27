@@ -15,21 +15,6 @@
  */
 package org.tinymediamanager.ui.moviesets;
 
-import java.awt.CardLayout;
-import java.util.ArrayList;
-import java.util.List;
-
-import javax.swing.Icon;
-import javax.swing.ImageIcon;
-import javax.swing.JMenu;
-import javax.swing.JMenuItem;
-import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
-import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
-
 import org.apache.commons.lang3.StringUtils;
 import org.tinymediamanager.Globals;
 import org.tinymediamanager.core.PostProcess;
@@ -70,7 +55,6 @@ import org.tinymediamanager.ui.moviesets.actions.MovieSetRemoveAction;
 import org.tinymediamanager.ui.moviesets.actions.MovieSetRemoveMissingMoviesAction;
 import org.tinymediamanager.ui.moviesets.actions.MovieSetRemoveMovieFromSetAction;
 import org.tinymediamanager.ui.moviesets.actions.MovieSetRenameAction;
-import org.tinymediamanager.ui.moviesets.actions.MovieSetRenameWithProfileAction;
 import org.tinymediamanager.ui.moviesets.actions.MovieSetRewriteNfoAction;
 import org.tinymediamanager.ui.moviesets.actions.MovieSetScrapeMissingMoviesAction;
 import org.tinymediamanager.ui.moviesets.actions.MovieSetSearchAction;
@@ -90,6 +74,20 @@ import org.tinymediamanager.ui.moviesets.panels.MovieSetTreePanel;
 import org.tinymediamanager.ui.moviesets.settings.MovieSetSettingsNode;
 import org.tinymediamanager.ui.settings.TmmSettingsNode;
 import org.tinymediamanager.ui.thirdparty.KodiRPCMenu;
+
+import javax.swing.Icon;
+import javax.swing.ImageIcon;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import java.awt.CardLayout;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * the class {@link MovieSetUIModule} is the core class to manage the movie sets in the UI
@@ -222,22 +220,6 @@ public class MovieSetUIModule extends AbstractTmmUIModule {
     searchAction = createAndRegisterAction(MovieSetSearchAction.class);
     editAction = createAndRegisterAction(MovieSetEditAction.class);
     renameAction = createAndRegisterAction(MovieSetRenameAction.class);
-  }
-
-  @Override
-  public JPopupMenu getRenameButtonMenu() {
-    if (MovieModuleManager.getInstance().getSettings().getRenamerProfiles().size() <= 1) {
-      return null;
-    }
-
-    JPopupMenu menu = new JPopupMenu(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.setToolTipText(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.add(new TmmMenuLabel(TmmResourceBundle.getString("tmm.renamewithprofile")));
-    menu.addSeparator();
-    for (String profile : MovieModuleManager.getInstance().getSettings().getRenamerProfiles().keySet()) {
-      menu.add(new MovieSetRenameWithProfileAction(profile));
-    }
-    return menu;
   }
 
   private void createPopupMenu() {

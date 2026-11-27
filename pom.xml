@@ -4,7 +4,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>org.tinymediamanager</groupId>
     <artifactId>tinyMediaManager</artifactId>
-    <version>5.3.5-SNAPSHOT</version>
+    <version>5.3.6-SNAPSHOT</version>
     <name>tinyMediaManager</name>
     <description>a media management tool written in Java</description>
     <url>https://www.tinymediamanager.org/</url>
@@ -84,7 +84,7 @@
         <jre.version>25.0.3-b508</jre.version>
         <jre.version.macosx64>21.0.10-b1163</jre.version.macosx64>
         <launcher.version>5.2.5</launcher.version>
-        <flatlaf.version>3.7.2</flatlaf.version>
+        <flatlaf.version>3.8</flatlaf.version>
         <jackson.version>2.21.2</jackson.version>
         <sonar.java.source>17</sonar.java.source>
     </properties>
@@ -561,14 +561,14 @@
                 <version>${surefire.version}</version>
                 <configuration>
                     <skip>${skipTests}</skip>
-                    <!-- spawn one jvm per test class per cpu core -->
+                    <!-- Run up to two test classes in parallel, each in its own JVM -->
                     <!-- needed for static settings per test -->
                     <parallel>classes</parallel>
-                    <forkCount>1</forkCount>
+                    <forkCount>2</forkCount>
                     <threadCount>1</threadCount>
                     <reuseForks>false</reuseForks>
                     <!-- prevent the annoying ForkedBooter process from stealing window focus on macOS -->
-                    <argLine>-Xmx1024m -Djava.awt.headless=true</argLine>
+                    <argLine>-Xmx256m -Djava.awt.headless=true</argLine>
                     <includes>
                         <include>**/*.java</include>
                     </includes>

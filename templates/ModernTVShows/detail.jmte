@@ -14,6 +14,10 @@
 	<a class="back-btn" href="../tvshows.html" title="Volver al listado" data-i18n-title="backToList">
 		<svg viewBox="0 0 512 512"><path d="M401.4 224h-214l83-79.4c11.9-12.5 11.9-32.7 0-45.2s-31.2-12.5-43.2 0L89 233.4c-6 5.8-9 13.7-9 22.4v.4c0 8.7 3 16.6 9 22.4l138.1 134c12 12.5 31.3 12.5 43.2 0 11.9-12.5 11.9-32.7 0-45.2l-83-79.4h214c16.9 0 30.6-14.3 30.6-32 .1-18-13.6-32-30.5-32z"/></svg>
 	</a>
+	<div class="hero-links">
+		<a class="crosslink" href="../../index.html" data-route="home" data-root="../../" data-rest="" data-i18n="toHome">⌂ Inicio</a>
+		<a class="crosslink stats" href="../../stats.html" data-route="stats" data-root="../../" data-rest="" data-i18n="toStats">Estadísticas</a>
+	</div>
 	<div class="lang-switcher" id="langSwitcher">
 		<button type="button" data-lang="ca">CA</button>
 		<button type="button" data-lang="es">ES</button>
@@ -28,8 +32,9 @@
 			${if tvShow.tagline}<p class="tagline">${tvShow.tagline}</p>${end}
 			<div class="badge-row">
 				<span class="pill">${tvShow.year}</span>
-				${if tvShow.seasonCount}<span class="pill">${tvShow.seasonCount} <span data-i18n="seasonsWord">temporadas</span></span>${end}
+				${if tvShow.seasonCount}<span class="pill">${tvShow.seasonCount} <span data-i18n="seasonsWord" data-i18n-count="${tvShow.seasonCount}">temporadas</span></span>${end}
 				${if tvShow.certification}<span class="pill">${tvShow.certification}</span>${end}
+				${if tvShow.watched}<span class="pill pill-watched" hidden>✓ <span data-i18n="watchedLabel">Visto</span></span>${end}
 			</div>
 			<div class="genre-row">
 				${foreach tvShow.genres genre}<a class="chip" href="../tvshows.html?genre=${genre}">${genre}</a>${end}
@@ -56,7 +61,7 @@
 		<div id="seasons"></div>
 		<div id="episodesFlat" hidden>
 			${foreach tvShow.episodes episode}
-			<div class="episode" data-season="${episode.season}" data-episode="${episode.episode}">
+			<div class="episode" data-season="${episode.season}" data-episode="${episode.episode}" data-watched="${if episode.watched}1${end}">
 				<div class="ep-thumb">
 					<img loading="lazy" onerror="this.style.visibility='hidden';" src="../images/episodes/${episode;copyArtwork(type=THUMB, thumb=true, width=320, escape=true, default=../nofanart.png, destination=images/episodes)}" alt=""/>
 				</div>
@@ -78,7 +83,7 @@
 	</aside>
 </div>
 
-<footer class="site-footer" data-i18n="footer">Generado con tinyMediaManager · plantilla Modern Grid</footer>
+<footer class="site-footer"><span data-i18n="footerPre">Generado con</span> <a href="https://www.tinymediamanager.org" target="_blank" rel="noopener">tinyMediaManager</a> · <a href="https://github.com/johnnydement/tmm-modern-grid" target="_blank" rel="noopener"><span data-i18n="footerTemplate">plantilla Modern Grid</span></a><span class="mg-credit"> <span data-i18n="creditBy">de</span> <a href="https://jo.cat/johnnydement" target="_blank" rel="noopener">Johnnydement</a></span></footer>
 <script src="../../config.js"></script>
 <script src="../app.js"></script>
 </body>

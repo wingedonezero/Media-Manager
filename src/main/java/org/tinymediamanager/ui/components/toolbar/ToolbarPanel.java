@@ -15,19 +15,7 @@
  */
 package org.tinymediamanager.ui.components.toolbar;
 
-import java.awt.BorderLayout;
-import java.awt.Font;
-import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
-
-import javax.swing.Action;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.SwingConstants;
-import javax.swing.Timer;
-import javax.swing.UIManager;
-
+import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tinymediamanager.ReleaseInfo;
@@ -49,7 +37,17 @@ import org.tinymediamanager.ui.dialogs.WhatsNewDialog;
 import org.tinymediamanager.ui.images.BadgeIcon;
 import org.tinymediamanager.updater.UpdateCheck;
 
-import net.miginfocom.swing.MigLayout;
+import javax.swing.Action;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 /**
  * The Class ToolbarPanel.
@@ -225,7 +223,7 @@ public class ToolbarPanel extends JPanel {
     btnUpdate.setIcons(module.getSearchButtonIcon(), module.getSearchButtonHoverIcon());
     btnSearch.setAction(module.getSearchAction());
     btnEdit.setAction(module.getEditAction());
-    btnRename.setAction(new ToolbarPopupAction(module.getRenameAction(), module::getRenameButtonMenu));
+    btnRename.setAction(module.getRenameAction());
 
     menuUpdate.setPopupMenu(module.getUpdateMenu());
     menuSearch.setPopupMenu(module.getSearchMenu());

@@ -15,23 +15,22 @@
  */
 package org.tinymediamanager.ui.movies.actions;
 
+import org.tinymediamanager.core.TmmResourceBundle;
+import org.tinymediamanager.core.movie.MovieModuleManager;
+import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.ui.IconManager;
+import org.tinymediamanager.ui.MainWindow;
+import org.tinymediamanager.ui.actions.TmmAction;
+import org.tinymediamanager.ui.movies.MovieUIModule;
+
+import javax.swing.JOptionPane;
 import java.awt.event.ActionEvent;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-
-import javax.swing.JOptionPane;
-
-import org.tinymediamanager.core.TmmResourceBundle;
-import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamer;
-import org.tinymediamanager.core.movie.entities.Movie;
-import org.tinymediamanager.ui.IconManager;
-import org.tinymediamanager.ui.MainWindow;
-import org.tinymediamanager.ui.actions.TmmAction;
-import org.tinymediamanager.ui.movies.MovieUIModule;
 
 /**
  * The class {@link MovieUndoRenameAction} is used to undo renaming of movies

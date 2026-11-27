@@ -15,14 +15,9 @@
  */
 package org.tinymediamanager.core.movie.jmte;
 
-import java.beans.PropertyChangeListener;
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-
+import com.floreysoft.jmte.Engine;
+import com.floreysoft.jmte.message.ParseException;
+import com.floreysoft.jmte.template.Template;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,15 +27,19 @@ import org.tinymediamanager.core.bus.IEventListener;
 import org.tinymediamanager.core.jmte.TmmModelAdaptor;
 import org.tinymediamanager.core.movie.MovieCustomColumn;
 import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamer;
-import org.tinymediamanager.core.movie.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.MovieSettings;
 import org.tinymediamanager.core.movie.entities.Movie;
 import org.tinymediamanager.core.movie.entities.MovieSet;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 
-import com.floreysoft.jmte.Engine;
-import com.floreysoft.jmte.message.ParseException;
-import com.floreysoft.jmte.template.Template;
+import java.beans.PropertyChangeListener;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Class {@link MovieCustomColumnEvaluator} renders the content of the freely configurable columns of the movie table and the movie set table.

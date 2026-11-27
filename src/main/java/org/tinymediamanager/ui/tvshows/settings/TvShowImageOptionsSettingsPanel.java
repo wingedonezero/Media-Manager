@@ -15,17 +15,7 @@
  */
 package org.tinymediamanager.ui.tvshows.settings;
 
-import static org.tinymediamanager.ui.TmmFontHelper.H3;
-
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
-import javax.swing.JLabel;
-import javax.swing.JList;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.ListSelectionModel;
-
+import net.miginfocom.swing.MigLayout;
 import org.jdesktop.beansbinding.AutoBinding;
 import org.jdesktop.beansbinding.AutoBinding.UpdateStrategy;
 import org.jdesktop.beansbinding.BeanProperty;
@@ -45,7 +35,16 @@ import org.tinymediamanager.ui.components.button.SquareIconButton;
 import org.tinymediamanager.ui.components.label.TmmLabel;
 import org.tinymediamanager.ui.components.panel.CollapsiblePanel;
 
-import net.miginfocom.swing.MigLayout;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.ListSelectionModel;
+
+import static org.tinymediamanager.ui.TmmFontHelper.H3;
 
 /**
  * The class {@link TvShowImageOptionsSettingsPanel} shows scraper options for artwork scraper
@@ -70,6 +69,7 @@ class TvShowImageOptionsSettingsPanel extends JPanel {
   private JCheckBox                 chckbxResolutions;
   private JCheckBox                 chckbxFallback;
   private JCheckBox                 chckbxFanartWoText;
+    private JHintCheckBox chckbxIncludeTvShowArtwork;
   private JHintCheckBox             chckbxEpisodeFetchAllThumbs;
 
   TvShowImageOptionsSettingsPanel() {
@@ -194,9 +194,14 @@ class TvShowImageOptionsSettingsPanel extends JPanel {
       chckbxFallback = new JCheckBox(TmmResourceBundle.getString("Settings.default.autoscrape.fallback"));
       panelOptions.add(chckbxFallback, "cell 1 10 2 1");
 
+        chckbxIncludeTvShowArtwork = new JHintCheckBox(
+                TmmResourceBundle.getString("Settings.tvshow.seasonartwork.includetvshowartwork"));
+        chckbxIncludeTvShowArtwork.setToolTipText(TmmResourceBundle.getString("Settings.tvshow.seasonartwork.includetvshowartwork.hint"));
+        panelOptions.add(chckbxIncludeTvShowArtwork, "cell 1 12 2 1");
+
       chckbxEpisodeFetchAllThumbs = new JHintCheckBox(TmmResourceBundle.getString("Settings.tvshow.episode.fetchallsources"));
       chckbxEpisodeFetchAllThumbs.setToolTipText(TmmResourceBundle.getString("Settings.tvshow.episode.fetchallsources.hint"));
-      panelOptions.add(chckbxEpisodeFetchAllThumbs, "cell 1 12 2 1");
+        panelOptions.add(chckbxEpisodeFetchAllThumbs, "cell 1 13 2 1");
     }
   }
 
@@ -246,5 +251,10 @@ class TvShowImageOptionsSettingsPanel extends JPanel {
     AutoBinding autoBinding_7 = Bindings.createAutoBinding(UpdateStrategy.READ_WRITE, settings, tvShowSettingsBeanProperty_5,
         chckbxEpisodeFetchAllThumbs, jCheckBoxBeanProperty);
     autoBinding_7.bind();
+      //
+      Property tvShowSettingsBeanProperty_6 = BeanProperty.create("seasonArtworkIncludeTvShowArtwork");
+      AutoBinding autoBinding_8 = Bindings.createAutoBinding(UpdateStrategy.READ_WRITE, settings, tvShowSettingsBeanProperty_6,
+              chckbxIncludeTvShowArtwork, jCheckBoxBeanProperty);
+      autoBinding_8.bind();
   }
 }

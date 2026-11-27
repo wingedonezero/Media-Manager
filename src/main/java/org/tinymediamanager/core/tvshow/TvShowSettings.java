@@ -15,23 +15,9 @@
  */
 package org.tinymediamanager.core.tvshow;
 
-import java.beans.PropertyChangeListener;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.ListIterator;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.jdesktop.observablecollections.ObservableCollections;
 import org.jetbrains.annotations.NotNull;
@@ -77,9 +63,22 @@ import org.tinymediamanager.scraper.entities.MediaLanguages;
 import org.tinymediamanager.scraper.rating.RatingProvider;
 import org.tinymediamanager.scraper.util.ListUtils;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.databind.ObjectWriter;
+import java.beans.PropertyChangeListener;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.ListIterator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * The Class TvShowSettings.
@@ -227,6 +226,7 @@ public final class TvShowSettings extends AbstractSettings {
   boolean                                        imageExtraFanart;
   int                                            imageExtraFanartCount;
   boolean                                        imageEpisodeScrapeAllSources;
+    boolean seasonArtworkIncludeTvShowArtwork;
 
   // trailer scraper
   boolean                                        useYtDlp;
@@ -364,6 +364,7 @@ public final class TvShowSettings extends AbstractSettings {
     setImageExtraFanart(false);
     setImageExtraFanartCount(5);
     setImageEpisodeScrapeAllSources(false);
+      setSeasonArtworkIncludeTvShowArtwork(false);
 
     // trailer scraper
     setUseYtDlp(true);
@@ -2025,6 +2026,16 @@ public final class TvShowSettings extends AbstractSettings {
     this.imageEpisodeScrapeAllSources = newValue;
     firePropertyChange("imageEpisodeScrapeAllSources", oldValue, newValue);
   }
+
+    public boolean isSeasonArtworkIncludeTvShowArtwork() {
+        return seasonArtworkIncludeTvShowArtwork;
+    }
+
+    public void setSeasonArtworkIncludeTvShowArtwork(boolean newValue) {
+        boolean oldValue = this.seasonArtworkIncludeTvShowArtwork;
+        this.seasonArtworkIncludeTvShowArtwork = newValue;
+        firePropertyChange("seasonArtworkIncludeTvShowArtwork", oldValue, newValue);
+    }
 
   public boolean getCapitalWordsInTitles() {
     return capitalWordsinTitles;

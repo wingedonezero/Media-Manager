@@ -15,14 +15,6 @@
  */
 package org.tinymediamanager.core.movie.tasks;
 
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.Callable;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tinymediamanager.core.ImageCache;
@@ -33,10 +25,20 @@ import org.tinymediamanager.core.Settings;
 import org.tinymediamanager.core.TmmResourceBundle;
 import org.tinymediamanager.core.entities.MediaFile;
 import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamer;
-import org.tinymediamanager.core.movie.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.renamer.MovieRenameTarget;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.core.threading.TmmThreadPool;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
 
 /**
  * The Class MovieRenameTask.
@@ -48,6 +50,7 @@ public class MovieRenameTask extends TmmThreadPool {
 
   private final List<Movie>         moviesToRename;
   private final MovieRenamerProfile profile;
+    private final MovieRenameTarget manualTarget;
 
   /**
    * Instantiates a new movie rename task.
@@ -58,14 +61,30 @@ public class MovieRenameTask extends TmmThreadPool {
    *          the {@link MovieRenamerProfile} to use for renaming
    */
   public MovieRenameTask(Collection<Movie> moviesToRename, MovieRenamerProfile profile) {
+      this(moviesToRename, profile, null);
+  }
+
+    /**
+     * Instantiates a new movie rename task for a single manually edited movie.
+     *
+     * @param movie   the {@link Movie} to rename
+     * @param profile the {@link MovieRenamerProfile} to use for renaming
+     * @param target  the manually edited target
+     */
+    public MovieRenameTask(Movie movie, MovieRenamerProfile profile, MovieRenameTarget target) {
+        this(Collections.singletonList(movie), profile, target);
+    }
+
+    private MovieRenameTask(Collection<Movie> moviesToRename, MovieRenamerProfile profile, MovieRenameTarget target) {
     super(TmmResourceBundle.getString("movie.rename"));
     this.moviesToRename = new ArrayList<>(moviesToRename);
     // copy to make it immutable
     this.profile = new MovieRenamerProfile(profile);
-  }
+    this.manualTarget = target;
+    }
 
-  @Override
-  protected void doInBackground() {
+    @Override
+    protected void doInBackground() {
     try {
       LOGGER.info("Renaming '{}' movies", moviesToRename.size());
 
@@ -84,9 +103,9 @@ public class MovieRenameTask extends TmmThreadPool {
         if (cancel) {
           break;
         }
-        submitTask(new RenameMovieTask(movie, profile));
+        submitTask(new RenameMovieTask(movie, profile, manualTarget));
       }
-      waitForCompletionOrCancel();
+        waitForCompletionOrCancel();
 
       if (cancel) {
         return;
@@ -122,17 +141,22 @@ public class MovieRenameTask extends TmmThreadPool {
   private static class RenameMovieTask implements Callable<Object> {
     private final Movie               movie;
     private final MovieRenamerProfile renamerProfile;
+    private final MovieRenameTarget target;
 
-    private RenameMovieTask(Movie movie, MovieRenamerProfile renamerProfile) {
-      this.renamerProfile = renamerProfile;
+      private RenameMovieTask(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
+          this.renamerProfile = renamerProfile;
       this.movie = movie;
+      this.target = target;
+      }
 
-    }
-
-    @Override
-    public String call() {
-      MovieRenamer.renameMovie(movie, renamerProfile);
-      return movie.getTitle();
+      @Override
+      public String call() {
+      try {
+        MovieRenamer.renameMovie(movie, renamerProfile, target);
+      } catch (Exception e) {
+          LOGGER.error("Could not rename movie '{}' - '{}'", movie.getTitle(), e.getMessage());
+      }
+          return movie.getTitle();
     }
   }
 

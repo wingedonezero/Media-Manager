@@ -1,3 +1,23 @@
+Version 5.3.6
+=======================
++ [Movie] added a new action to rename a movie manually, which allows to rename the video file and all related files (NFO, artwork, subtitles, etc.) in one go
++ [TV show] added a setting to inject TV show artwork into the images shown in the image chooser when selecting season artwork #3403
+---
+x [Core] only create backups once a day #3396
+x [Core] enhanced detection of 4K 4:3 video files #3392 - thx @sfncat
+x [Movies] enhanced the update datasource logic to cover more edge cases #3391
+x [Movies] fixed dropping movie set assignments when updating a movie from the NFO file #3406
+x [TV shows] fixed downloading episode thumbs when using the universal scraper #3400
+x [UI] improved sorting of media files
+x [UI] avoid showing draw errors for faulty SVG images #3402
+x [UI] trigger renaming with the "Default" renamer profile when using the "Rename" button in the movie/TV show editor
+  You can still use the "Rename with profile" menu when clicking on the text below the button or using the context menu (right click)
+x [UI] fixed updating the season number in the TV show bulk editor when changing the season of an episode #3405
+x [Performance] speed up renaming by re-creating image cache in a separate thread
+x [Mediainfo] parse media files in bounded chunks to avoid hangs on problematic files #3394
+x [Template] updated the templates: ModernMovies, ModernCollections and ModernTVShows - thx @Johnnydement
+
+
 Version 5.3.5
 =======================
 + [Core] added a housekeeping action to remove abandoned entries from the database

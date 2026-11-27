@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.tinymediamanager.core.movie;
-
-import org.tinymediamanager.core.AbstractModelObject;
+package org.tinymediamanager.core.movie.renamer;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.tinymediamanager.core.AbstractModelObject;
+import org.tinymediamanager.core.movie.MovieSettings;
 
 /**
  * The Class {@link MovieRenamerProfile} holds a named snapshot of all movie renamer settings.

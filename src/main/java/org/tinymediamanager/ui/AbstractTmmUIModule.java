@@ -16,10 +16,8 @@
 
 package org.tinymediamanager.ui;
 
-import java.awt.event.ActionEvent;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.ResourceBundle;
+import org.tinymediamanager.ui.actions.TmmAction;
+import org.tinymediamanager.ui.panels.IModalPopupPanelProvider;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -27,9 +25,10 @@ import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
 import javax.swing.KeyStroke;
-
-import org.tinymediamanager.ui.actions.TmmAction;
-import org.tinymediamanager.ui.panels.IModalPopupPanelProvider;
+import java.awt.event.ActionEvent;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.ResourceBundle;
 
 public abstract class AbstractTmmUIModule implements ITmmUIModule {
   protected static final ResourceBundle BUNDLE       = ResourceBundle.getBundle("messages");
@@ -150,11 +149,6 @@ public abstract class AbstractTmmUIModule implements ITmmUIModule {
   @Override
   public JPopupMenu getRenameMenu() {
     return renamePopupMenu;
-  }
-
-  @Override
-  public JPopupMenu getRenameButtonMenu() {
-    return null;
   }
 
   @Override
