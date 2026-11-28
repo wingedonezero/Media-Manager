@@ -93,6 +93,7 @@ public class IconManager {
   public static final ImageIcon              RATING_IMDB                  = createSVGIcon("rating-imdb.svg", new Dimension(36, 36), true);
   public static final ImageIcon              RATING_TMDB                  = createSVGIcon("rating-tmdb.svg", new Dimension(36, 36), true);
   public static final ImageIcon              RATING_TOMATOMETER           = createSVGIcon("rating-tomatometer.svg", new Dimension(36, 36), true);
+  public static final ImageIcon               RATING_POPCORN               = createSVGIcon("rating-popcorn.svg", new Dimension(36, 36), true);
   public static final ImageIcon              RATING_METACRITIC            = createSVGIcon("rating-metacritic.svg", new Dimension(36, 36), true);
   public static final ImageIcon              RATING_THETVDB               = createSVGIcon("rating-thetvdb.svg", new Dimension(53, 36), true);
   public static final ImageIcon              RATING_TRAKTTV               = createSVGIcon("rating-trakttv.svg", new Dimension(36, 36), true);

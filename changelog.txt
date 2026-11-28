@@ -2,6 +2,7 @@ Version 5.3.6
 =======================
 + [Movie] added a new action to rename a movie manually, which allows to rename the video file and all related files (NFO, artwork, subtitles, etc.) in one go
 + [TV show] added a setting to inject TV show artwork into the images shown in the image chooser when selecting season artwork #3403
++ [UI] added a dedicated icon for the Rotten Tomatoes Audience Score rating (Popcornmeter)
 ---
 x [Core] only create backups once a day #3396
 x [Core] enhanced detection of 4K 4:3 video files #3392 - thx @sfncat
@@ -15,6 +16,7 @@ x [UI] trigger renaming with the "Default" renamer profile when using the "Renam
 x [UI] fixed updating the season number in the TV show bulk editor when changing the season of an episode #3405
 x [Performance] speed up renaming by re-creating image cache in a separate thread
 x [Mediainfo] parse media files in bounded chunks to avoid hangs on problematic files #3394
+x [Scraper] fixed scraping of the Rotten Tomatoes Audience Score from MDBList
 x [Template] updated the templates: ModernMovies, ModernCollections and ModernTVShows - thx @Johnnydement
 
 

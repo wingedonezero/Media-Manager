@@ -255,7 +255,7 @@ public class RatingProvider {
       case MediaMetadata.IMDB -> RatingSource.IMDB;
       case MediaMetadata.TMDB -> RatingSource.TMDB;
       case "tomatometerallcritics" -> RatingSource.ROTTEN_TOMATOES_TOMATOMETER;
-      case "tomatometeravgcritics" -> RatingSource.ROTTEN_TOMATOES_AVG_RATING;
+      case "tomatometerallaudience" -> RatingSource.ROTTEN_TOMATOES_AVG_RATING;
       case MediaMetadata.TRAKT_TV -> RatingSource.TRAKT_TV;
       case MediaMetadata.LETTERBOXD -> RatingSource.LETTERBOXD;
       case MediaMetadata.MY_ANIME_LIST -> RatingSource.MAL;
@@ -278,7 +278,7 @@ public class RatingProvider {
       case METACRITIC -> MediaMetadata.METACRITIC;
       case METACRITIC_USER -> MediaMetadata.METACRITIC_USER;
       case ROTTEN_TOMATOES_TOMATOMETER -> "tomatometerallcritics";
-      case ROTTEN_TOMATOES_AVG_RATING -> "tomatometeravgcritics";
+      case ROTTEN_TOMATOES_AVG_RATING -> "tomatometerallaudience";
       case TRAKT_TV -> MediaMetadata.TRAKT_TV;
       case LETTERBOXD -> MediaMetadata.LETTERBOXD;
       case MAL -> MediaMetadata.MY_ANIME_LIST;
