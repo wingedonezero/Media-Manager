@@ -15,13 +15,27 @@
  */
 package org.tinymediamanager.core.movie.renamer;
 
-import com.floreysoft.jmte.Engine;
-import com.floreysoft.jmte.extended.ChainedNamedRenderer;
-import com.floreysoft.jmte.message.DefaultErrorHandler;
-import com.floreysoft.jmte.message.ErrorMessage;
-import com.floreysoft.jmte.message.ParseException;
-import com.floreysoft.jmte.message.ResourceBundleMessage;
-import com.floreysoft.jmte.token.Token;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.SystemUtils;
@@ -80,26 +94,15 @@ import org.tinymediamanager.core.movie.jmte.MovieNamedFirstCharacterRenderer;
 import org.tinymediamanager.core.movie.jmte.MovieNamedIndexOfMovieSetRenderer;
 import org.tinymediamanager.core.movie.jmte.MovieNamedIndexOfMovieSetWithDummyRenderer;
 import org.tinymediamanager.core.threading.ThreadUtils;
+import org.tinymediamanager.scraper.util.ListUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
-
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
+import com.floreysoft.jmte.Engine;
+import com.floreysoft.jmte.extended.ChainedNamedRenderer;
+import com.floreysoft.jmte.message.DefaultErrorHandler;
+import com.floreysoft.jmte.message.ErrorMessage;
+import com.floreysoft.jmte.message.ParseException;
+import com.floreysoft.jmte.message.ResourceBundleMessage;
+import com.floreysoft.jmte.token.Token;
 
 /**
  * The Class MovieRenamer.
@@ -110,6 +113,7 @@ public class MovieRenamer {
   private static final Logger              LOGGER                      = LoggerFactory.getLogger(MovieRenamer.class);
   private static final List<String>        KNOWN_IMAGE_FILE_EXTENSIONS = Arrays.asList("jpg", "jpeg", "png", "bmp", "tbn", "gif", "webp");
     private static final List<MediaFileType> RENAME_ARTWORK_TYPES = List.of(MediaFileType.getGraphicMediaFileTypes());
+    private static final List<MediaFileType> MULTI_ARTWORK_TYPES       = List.of(MediaFileType.EXTRAFANART, MediaFileType.EXTRATHUMB);
 
   // to not use posix here
   private static final Pattern             TITLE_PATTERN               = Pattern.compile("\\$\\{.*?(title|originalTitle|englishTitle).*?\\}",
@@ -282,9 +286,14 @@ public class MovieRenamer {
         List<MediaFile> filesToRename = new ArrayList<>(movie.getMediaFiles(MediaFileType.VIDEO));
 
         for (MediaFileType type : RENAME_ARTWORK_TYPES) {
-            MediaFile newest = movie.getNewestMediaFilesOfType(type);
-            if (newest != null) {
-                filesToRename.add(newest);
+          if (MULTI_ARTWORK_TYPES.contains(type)) {
+            filesToRename.addAll(selectMultiArtwork(movie, type));
+          }
+          else {
+            MediaFile artwork = selectSingleArtwork(movie, type);
+            if (artwork != null) {
+              filesToRename.add(artwork);
+            }
             }
         }
 
@@ -308,9 +317,226 @@ public class MovieRenamer {
     }
 
     /**
+     * Select the single artwork file of the given type which should be used as the source for renaming.
+     * <p>
+     * If multiple files exist, the one matching the configured file naming is preferred (in the order of the settings). Only if no file matches any
+     * configured naming, the newest file is taken.
+     *
+     * @param movie
+     *          the movie to get the artwork for
+     * @param type
+     *          the artwork type
+     * @return the selected artwork or {@code null} if the movie has no artwork of this type
+     */
+    private static MediaFile selectSingleArtwork(Movie movie, MediaFileType type) {
+      List<MediaFile> candidates = movie.getMediaFiles(type);
+      if (ListUtils.isEmpty(candidates)) {
+        return null;
+      }
+      if (candidates.size() == 1) {
+        return new MediaFile(candidates.get(0));
+      }
+
+      for (IFileNaming naming : getConfiguredArtworkNamings(movie, type)) {
+        MediaFile match = null;
+        for (MediaFile candidate : candidates) {
+          if (matchesArtworkNaming(movie, candidate, naming) && (match == null || candidate.getFiledate() >= match.getFiledate())) {
+            match = candidate;
+          }
+        }
+        if (match != null) {
+          return new MediaFile(match);
+        }
+      }
+
+      // no file matches the configured naming scheme - take the newest one
+      return movie.getNewestMediaFilesOfType(type);
+    }
+
+    /**
+     * Get the configured artwork namings for the given artwork type.
+     *
+     * @param movie
+     *          the movie to get the namings for
+     * @param type
+     *          the artwork type
+     * @return the configured namings (can be empty)
+     */
+    private static List<? extends IFileNaming> getConfiguredArtworkNamings(Movie movie, MediaFileType type) {
+      return switch (type) {
+        case POSTER -> MovieArtworkHelper.getPosterNamesForMovie(movie);
+        case FANART -> MovieArtworkHelper.getFanartNamesForMovie(movie);
+        case BANNER -> MovieArtworkHelper.getBannerNamesForMovie(movie);
+        case CLEARART -> MovieArtworkHelper.getClearartNamesForMovie(movie);
+        case LOGO, CLEARLOGO -> MovieArtworkHelper.getClearlogoNamesForMovie(movie);
+        case THUMB -> MovieArtworkHelper.getThumbNamesForMovie(movie);
+        case DISC -> MovieArtworkHelper.getDiscartNamesForMovie(movie);
+        case KEYART -> MovieArtworkHelper.getKeyartNamesForMovie(movie);
+        case SQUAREART -> MovieArtworkHelper.getSquareartNamesForMovie(movie);
+        default -> Collections.emptyList();
+      };
+    }
+
+    /**
+     * Check whether the filename of the given media file matches the given artwork naming.
+     *
+     * @param movie
+     *          the movie to get the basename from
+     * @param mf
+     *          the media file to check
+     * @param naming
+     *          the naming to check against
+     * @return true when the filename of the media file matches the naming
+     */
+    private static boolean matchesArtworkNaming(Movie movie, MediaFile mf, IFileNaming naming) {
+      for (String ext : KNOWN_IMAGE_FILE_EXTENSIONS) {
+        String filename = MovieArtworkHelper.getArtworkFilename(movie, naming, ext);
+        if (StringUtils.isNotBlank(filename) && filename.equalsIgnoreCase(mf.getFilename())) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /**
+     * Select all artwork files of the given multivalued type which should be used as the sources for renaming.
+     * <p>
+     * If multiple naming schemes are in use, only the scheme with the most artwork is taken. On a tie the configured scheme is preferred, and after
+     * that the scheme containing the newest file.
+     *
+     * @param movie
+     *          the movie to get the artwork for
+     * @param type
+     *          the artwork type
+     * @return the selected artwork files (can be empty)
+     */
+    private static List<MediaFile> selectMultiArtwork(Movie movie, MediaFileType type) {
+      List<MediaFile> candidates = movie.getMediaFiles(type);
+      if (ListUtils.isEmpty(candidates)) {
+        return Collections.emptyList();
+      }
+
+      Map<String, List<MediaFile>> groups = new LinkedHashMap<>();
+      for (MediaFile candidate : candidates) {
+        groups.computeIfAbsent(getArtworkScheme(type, candidate), scheme -> new ArrayList<>()).add(candidate);
+      }
+
+      String selectedScheme = null;
+      List<MediaFile> selected = null;
+      for (Map.Entry<String, List<MediaFile>> group : groups.entrySet()) {
+        if (selected == null || group.getValue().size() > selected.size() || (group.getValue().size() == selected.size()
+            && isPreferredArtworkGroup(movie, type, group.getKey(), selectedScheme, group.getValue(), selected))) {
+          selected = group.getValue();
+          selectedScheme = group.getKey();
+        }
+      }
+
+      if (selected == null) {
+        return Collections.emptyList();
+      }
+
+      return cloneMediaFiles(selected);
+    }
+
+    /**
+     * Decide whether the given artwork group should be preferred over the currently selected group when both contain the same amount of artwork.
+     *
+     * @param movie
+     *          the movie to get the configured naming from
+     * @param type
+     *          the artwork type
+     * @param scheme
+     *          the scheme of the group to check
+     * @param currentScheme
+     *          the scheme of the currently selected group
+     * @param group
+     *          the group to check
+     * @param current
+     *          the currently selected group
+     * @return true when the group to check should be preferred
+     */
+    private static boolean isPreferredArtworkGroup(Movie movie, MediaFileType type, String scheme, String currentScheme, List<MediaFile> group,
+        List<MediaFile> current) {
+      if (type == MediaFileType.EXTRAFANART) {
+        List<MovieExtraFanartNaming> configured = MovieArtworkHelper.getExtraFanartNamesForMovie(movie);
+        if (!configured.isEmpty()) {
+          String configuredScheme = configured.get(0).name();
+          boolean schemeConfigured = configuredScheme.equals(scheme);
+          boolean currentConfigured = configuredScheme.equals(currentScheme);
+          if (schemeConfigured != currentConfigured) {
+            return schemeConfigured;
+          }
+        }
+      }
+      else if (type == MediaFileType.EXTRATHUMB) {
+        boolean schemeThumb = "thumb".equals(scheme);
+        boolean currentThumb = "thumb".equals(currentScheme);
+        if (schemeThumb != currentThumb) {
+          return schemeThumb;
+        }
+      }
+
+      // still ambiguous - prefer the group containing the newest file
+      return getNewestFiledate(group) > getNewestFiledate(current);
+    }
+
+    /**
+     * Get the naming scheme of the given multivalued artwork file.
+     *
+     * @param type
+     *          the artwork type
+     * @param mf
+     *          the media file to get the scheme for
+     * @return the scheme of the artwork file
+     */
+    private static String getArtworkScheme(MediaFileType type, MediaFile mf) {
+      if (type == MediaFileType.EXTRAFANART) {
+        MovieExtraFanartNaming naming = MovieArtworkHelper.getExtraFanartNaming(mf);
+        return naming == null ? "" : naming.name();
+      }
+
+      // extrathumb: the filename without the index (e.g. thumb, landscape)
+      return FilenameUtils.getBaseName(mf.getFilename()).replaceFirst("\\d+$", "").toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Clone the given media files and sort them by their filename.
+     *
+     * @param mediaFiles
+     *          the media files to clone
+     * @return the cloned and sorted media files
+     */
+    private static List<MediaFile> cloneMediaFiles(List<MediaFile> mediaFiles) {
+      List<MediaFile> clones = new ArrayList<>(mediaFiles.size());
+      for (MediaFile mediaFile : mediaFiles) {
+        clones.add(new MediaFile(mediaFile));
+      }
+      clones.sort(Comparator.comparing(MediaFile::getFilename, String.CASE_INSENSITIVE_ORDER));
+      return clones;
+    }
+
+    /**
+     * Get the newest file date of the given media files.
+     *
+     * @param mediaFiles
+     *          the media files to check
+     * @return the newest file date or 0
+     */
+    private static long getNewestFiledate(List<MediaFile> mediaFiles) {
+      long newest = 0;
+      for (MediaFile mediaFile : mediaFiles) {
+        if (mediaFile.getFiledate() > newest) {
+          newest = mediaFile.getFiledate();
+        }
+      }
+      return newest;
+    }
+
+    /**
      * Check whether the given media file type is handled as artwork by the movie renamer.
      *
-     * @param type the media file type
+     * @param type
+     *          the media file type
      * @return true when the type is one of the artwork types
      */
     static boolean isArtworkType(MediaFileType type) {
@@ -510,7 +736,7 @@ public class MovieRenamer {
     // ######################################################################
     // ## rename POSTER, FANART, BANNER, CLEARART, THUMB, LOGO, CLEARLOGO, DISCART, KEYART (copy 1:N)
     // ######################################################################
-    // we can have multiple ones, just get the newest one and copy(overwrite) them to all needed
+    // the source files have already been selected by getMediaFilesToRename() - copy them to all needed names
     List<MediaFile> mfs = new ArrayList<>();
     for (MediaFile mf : filesToRename) {
         if (isArtworkType(mf.getType())) {
