@@ -8,6 +8,7 @@ x [Core] only create backups once a day #3396
 x [Core] enhanced detection of 4K 4:3 video files #3392 - thx @sfncat
 x [Movies] enhanced the update datasource logic to cover more edge cases #3391
 x [Movies] fixed dropping movie set assignments when updating a movie from the NFO file #3406
+x [Movies] fixed writing Kodi v22 compatible edition tags #3341
 x [TV shows] fixed downloading episode thumbs when using the universal scraper #3400
 x [UI] improved sorting of media files
 x [UI] avoid showing draw errors for faulty SVG images #3402
