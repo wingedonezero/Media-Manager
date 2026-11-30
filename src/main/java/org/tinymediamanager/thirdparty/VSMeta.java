@@ -26,8 +26,8 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -36,6 +36,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.apache.commons.io.FilenameUtils;
@@ -61,6 +62,7 @@ import org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType;
 import org.tinymediamanager.scraper.entities.MediaCertification;
 import org.tinymediamanager.scraper.entities.MediaEpisodeGroup;
 import org.tinymediamanager.scraper.entities.MediaEpisodeNumber;
+import org.tinymediamanager.scraper.util.DateUtils;
 
 import com.google.gson.stream.JsonReader;
 
@@ -117,7 +119,7 @@ public class VSMeta {
   private static final byte                   TAG3_BACKDROP_MD5         = 0x12;
   private static final byte                   TAG3_TIMESTAMP            = 0x18;
 
-  private final ThreadLocal<SimpleDateFormat> dateFormat                = ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd"));
+  private static final DateTimeFormatter DATE_FORMATTER            = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH);
 
   private final Info                          info                      = new Info();
   private final HashMap<String, Object>       ids                       = new HashMap<>(0);
@@ -276,9 +278,9 @@ public class VSMeta {
 
           case TAG_RELEASE_DATE:
             try {
-              info.releaseDate = dateFormat.get().parse(data.readStringVL());
+              info.releaseDate = DateUtils.toDate(LocalDate.parse(data.readStringVL(), DATE_FORMATTER));
             }
-            catch (ParseException e) {
+            catch (Exception e) {
               LOGGER.debug("Could not parse date...");
             }
             break;
@@ -399,9 +401,9 @@ public class VSMeta {
 
         case TAG2_RELEASE_DATE_TV_SHOW:
           try {
-            info.tvshowReleaseDate = dateFormat.get().parse(s.readStringVL());
+            info.tvshowReleaseDate = DateUtils.toDate(LocalDate.parse(s.readStringVL(), DATE_FORMATTER));
           }
-          catch (ParseException e) {
+          catch (Exception e) {
             LOGGER.debug("Could not parse date...");
           }
           break;
