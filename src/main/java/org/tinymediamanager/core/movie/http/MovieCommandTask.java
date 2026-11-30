@@ -15,6 +15,18 @@
  */
 package org.tinymediamanager.core.movie.http;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -66,18 +78,6 @@ import org.tinymediamanager.thirdparty.FFprobe;
 import org.tinymediamanager.thirdparty.KodiRPC;
 import org.tinymediamanager.thirdparty.simkl.MovieSyncSimklTask;
 import org.tinymediamanager.thirdparty.trakttv.MovieSyncTraktTvTask;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
 
 /**
  * the class {@link MovieCommandTask} handles movie related API calls
@@ -643,7 +643,9 @@ class MovieCommandTask extends TmmThreadPool {
           setTaskName(TmmResourceBundle.getString("movie.download.subtitles"));
           publishState(TmmResourceBundle.getString("movie.download.subtitles"), getProgressDone());
 
-          activeTask = new MovieSubtitleSearchAndDownloadTask(moviesToProcess, mediaLanguages);
+          MovieSubtitleSearchAndDownloadTask task = new MovieSubtitleSearchAndDownloadTask(moviesToProcess, mediaLanguages);
+          task.setForceBestMatch(getBoolArg(command, "forceBestMatch", settings.isSubtitleForceBestMatch()));
+          activeTask = task;
           activeTask.run();
 
           // done

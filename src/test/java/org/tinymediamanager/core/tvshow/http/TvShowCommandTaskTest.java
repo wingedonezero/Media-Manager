@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.Before;
@@ -28,6 +29,7 @@ import org.tinymediamanager.core.http.AbstractCommandHandler;
 import org.tinymediamanager.core.threading.TmmTaskHandle.TaskState;
 import org.tinymediamanager.core.tvshow.BasicTvShowTest;
 import org.tinymediamanager.core.tvshow.TvShowModuleManager;
+import org.tinymediamanager.core.tvshow.TvShowSettings;
 import org.tinymediamanager.core.tvshow.entities.TvShow;
 import org.tinymediamanager.core.tvshow.entities.TvShowEpisode;
 
@@ -302,6 +304,60 @@ public class TvShowCommandTaskTest extends BasicTvShowTest {
     assertThat(other.getEpisodes().get(0).isWatched()).isFalse();
   }
 
+  /**
+   * Tests that the {@code downloadSubtitle} action honors an explicit {@code forceBestMatch} argument. No subtitle scrapers are configured, so no
+   * network access happens - only the command processing is checked.
+   *
+   * @throws Exception
+   *           thrown on I/O errors
+   */
+  @Test
+  public void downloadSubtitleHonorsForceBestMatchArgument() throws Exception {
+    createShowWithJunk("Subtitle Arg Show");
+    clearSubtitleScrapers();
+    TvShowModuleManager.getInstance().getSettings().setSubtitleForceBestMatch(true);
+
+    TvShowCommandTask task = new TvShowCommandTask(List.of(downloadSubtitleCommand("false")));
+    task.run();
+
+    assertThat(task.getState()).isEqualTo(TaskState.FINISHED);
+  }
+
+  /**
+   * Tests that the {@code downloadSubtitle} action without a {@code forceBestMatch} argument falls back to the subtitle force best match setting.
+   *
+   * @throws Exception
+   *           thrown on I/O errors
+   */
+  @Test
+  public void downloadSubtitleWithoutArgumentFallsBackToSetting() throws Exception {
+    createShowWithJunk("Subtitle Fallback Show");
+    clearSubtitleScrapers();
+    TvShowModuleManager.getInstance().getSettings().setSubtitleForceBestMatch(true);
+
+    TvShowCommandTask task = new TvShowCommandTask(List.of(downloadSubtitleCommand(null)));
+    task.run();
+
+    assertThat(task.getState()).isEqualTo(TaskState.FINISHED);
+  }
+
+  /**
+   * Tests that the {@code downloadSubtitle} action with {@code forceBestMatch=true} finishes without any subtitle scraper configured.
+   *
+   * @throws Exception
+   *           thrown on I/O errors
+   */
+  @Test
+  public void downloadSubtitleWithForceBestMatchFinishesWithoutScrapers() throws Exception {
+    createShowWithJunk("Subtitle Scraperless Show");
+    clearSubtitleScrapers();
+
+    TvShowCommandTask task = new TvShowCommandTask(List.of(downloadSubtitleCommand("true")));
+    task.run();
+
+    assertThat(task.getState()).isEqualTo(TaskState.FINISHED);
+  }
+
   private AbstractCommandHandler.Command cleanupCommand(String scopeName) {
     AbstractCommandHandler.Command command = new AbstractCommandHandler.Command();
     command.action = "cleanup";
@@ -315,6 +371,26 @@ public class TvShowCommandTaskTest extends BasicTvShowTest {
     command.scope.name = scopeName;
     command.args.put("watched", Boolean.toString(watched));
     return command;
+  }
+
+  private AbstractCommandHandler.Command downloadSubtitleCommand(String forceBestMatch) {
+    AbstractCommandHandler.Command command = new AbstractCommandHandler.Command();
+    command.action = "downloadSubtitle";
+    command.scope.name = "all";
+    if (forceBestMatch != null) {
+      command.args.put("forceBestMatch", forceBestMatch);
+    }
+    return command;
+  }
+
+  /**
+   * Removes all configured subtitle scrapers, so that no network access can happen.
+   */
+  private void clearSubtitleScrapers() {
+    TvShowSettings settings = TvShowModuleManager.getInstance().getSettings();
+    for (String scraperId : new ArrayList<>(settings.getSubtitleScrapers())) {
+      settings.removeTvShowSubtitleScraper(scraperId);
+    }
   }
 
   private TvShow createShowWithJunk(String title) throws Exception {

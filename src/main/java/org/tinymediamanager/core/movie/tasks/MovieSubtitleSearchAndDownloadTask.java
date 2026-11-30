@@ -147,6 +147,11 @@ public class MovieSubtitleSearchAndDownloadTask extends TmmThreadPool {
               continue;
             }
 
+            if (result.getScore() != 1) {
+              LOGGER.info("No hash-matched subtitle found for movie '{}' - downloading best match '{}' (score: {})", movie.getTitle(),
+                  result.getReleaseName(), result.getScore());
+            }
+
             // the right language tag from the renamer settings
             String lang = LanguageStyle.getLanguageCodeForStyle(language.name(),
                 MovieModuleManager.getInstance().getSettings().getSubtitleLanguageStyle());
