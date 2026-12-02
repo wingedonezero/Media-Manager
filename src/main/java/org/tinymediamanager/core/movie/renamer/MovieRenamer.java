@@ -15,13 +15,27 @@
  */
 package org.tinymediamanager.core.movie.renamer;
 
-import com.floreysoft.jmte.Engine;
-import com.floreysoft.jmte.extended.ChainedNamedRenderer;
-import com.floreysoft.jmte.message.DefaultErrorHandler;
-import com.floreysoft.jmte.message.ErrorMessage;
-import com.floreysoft.jmte.message.ParseException;
-import com.floreysoft.jmte.message.ResourceBundleMessage;
-import com.floreysoft.jmte.token.Token;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.SystemUtils;
@@ -80,26 +94,15 @@ import org.tinymediamanager.core.movie.jmte.MovieNamedFirstCharacterRenderer;
 import org.tinymediamanager.core.movie.jmte.MovieNamedIndexOfMovieSetRenderer;
 import org.tinymediamanager.core.movie.jmte.MovieNamedIndexOfMovieSetWithDummyRenderer;
 import org.tinymediamanager.core.threading.ThreadUtils;
+import org.tinymediamanager.scraper.util.ListUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
-
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
+import com.floreysoft.jmte.Engine;
+import com.floreysoft.jmte.extended.ChainedNamedRenderer;
+import com.floreysoft.jmte.message.DefaultErrorHandler;
+import com.floreysoft.jmte.message.ErrorMessage;
+import com.floreysoft.jmte.message.ParseException;
+import com.floreysoft.jmte.message.ResourceBundleMessage;
+import com.floreysoft.jmte.token.Token;
 
 /**
  * The Class MovieRenamer.
@@ -109,7 +112,8 @@ import java.util.stream.Collectors;
 public class MovieRenamer {
   private static final Logger              LOGGER                      = LoggerFactory.getLogger(MovieRenamer.class);
   private static final List<String>        KNOWN_IMAGE_FILE_EXTENSIONS = Arrays.asList("jpg", "jpeg", "png", "bmp", "tbn", "gif", "webp");
-    private static final List<MediaFileType> RENAME_ARTWORK_TYPES = List.of(MediaFileType.getGraphicMediaFileTypes());
+  private static final List<MediaFileType> RENAME_ARTWORK_TYPES        = List.of(MediaFileType.getGraphicMediaFileTypes());
+  private static final List<MediaFileType> MULTI_ARTWORK_TYPES         = List.of(MediaFileType.EXTRAFANART, MediaFileType.EXTRATHUMB);
 
   // to not use posix here
   private static final Pattern             TITLE_PATTERN               = Pattern.compile("\\$\\{.*?(title|originalTitle|englishTitle).*?\\}",
@@ -247,91 +251,319 @@ public class MovieRenamer {
     }
   }
 
-    /**
-     * Resolve the target movie folder for a rename.
-     *
-     * @param movie          the movie to rename
-     * @param renamerProfile the {@link MovieRenamerProfile} to use
-     * @param target         the manually edited target or {@code null} to calculate it from the profile
-     * @return the target movie folder
-     */
-    public static Path getTargetMovieDir(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
-        if (target != null) {
-            return Paths.get(movie.getDataSource()).resolve(target.destination()).normalize();
-        }
-
-        if (renamerProfile.isRenamerPathnameEnabled()) {
-            String newPathname = createDestinationForFoldername(renamerProfile, movie);
-            if (StringUtils.isNotBlank(newPathname)) {
-                return Paths.get(movie.getDataSource(), newPathname).normalize();
-            }
-        }
-
-        return movie.getPathNIO();
+  /**
+   * Resolve the target movie folder for a rename.
+   *
+   * @param movie
+   *          the movie to rename
+   * @param renamerProfile
+   *          the {@link MovieRenamerProfile} to use
+   * @param target
+   *          the manually edited target or {@code null} to calculate it from the profile
+   * @return the target movie folder
+   */
+  public static Path getTargetMovieDir(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
+    if (target != null) {
+      return Paths.get(movie.getDataSource()).resolve(target.destination()).normalize();
     }
 
-    /**
-     * Get the media files which are handled by the movie renamer.
-     * <p>
-     * This is the single source of truth for the file selection used by the renamer, the renamer preview and the rename preflight.
-     *
-     * @param movie the movie to get the media files for
-     * @return the media files which would be renamed
-     */
-    public static List<MediaFile> getMediaFilesToRename(Movie movie) {
-        List<MediaFile> filesToRename = new ArrayList<>(movie.getMediaFiles(MediaFileType.VIDEO));
-
-        for (MediaFileType type : RENAME_ARTWORK_TYPES) {
-            MediaFile newest = movie.getNewestMediaFilesOfType(type);
-            if (newest != null) {
-                filesToRename.add(newest);
-            }
-        }
-
-        MediaFile nfo = MediaFile.EMPTY_MEDIAFILE;
-        for (MediaFile mediaFile : movie.getMediaFiles(MediaFileType.NFO)) {
-            if (mediaFile.getFiledate() >= nfo.getFiledate() && MovieConnectors.isValidNFO(mediaFile.getFileAsPath())) {
-                nfo = new MediaFile(mediaFile);
-            }
-        }
-        if (nfo != MediaFile.EMPTY_MEDIAFILE) {
-            filesToRename.add(nfo);
-        }
-
-        List<MediaFileType> otherExcludedTypes = new ArrayList<>(List.of(MediaFileType.VIDEO, MediaFileType.NFO, MediaFileType.SUBTITLE));
-        otherExcludedTypes.addAll(RENAME_ARTWORK_TYPES);
-        filesToRename.addAll(movie.getMediaFilesExceptType(otherExcludedTypes.toArray(new MediaFileType[0])));
-        filesToRename.addAll(movie.getMediaFiles(MediaFileType.SUBTITLE));
-
-        filesToRename.removeAll(Collections.singleton(null));
-        return filesToRename;
+    if (renamerProfile.isRenamerPathnameEnabled()) {
+      String newPathname = createDestinationForFoldername(renamerProfile, movie);
+      if (StringUtils.isNotBlank(newPathname)) {
+        return Paths.get(movie.getDataSource(), newPathname).normalize();
+      }
     }
 
-    /**
-     * Check whether the given media file type is handled as artwork by the movie renamer.
-     *
-     * @param type the media file type
-     * @return true when the type is one of the artwork types
-     */
-    static boolean isArtworkType(MediaFileType type) {
-        return RENAME_ARTWORK_TYPES.contains(type);
+    return movie.getPathNIO();
+  }
+
+  /**
+   * Get the media files which are handled by the movie renamer.
+   * <p>
+   * This is the single source of truth for the file selection used by the renamer, the renamer preview and the rename preflight.
+   *
+   * @param movie
+   *          the movie to get the media files for
+   * @return the media files which would be renamed
+   */
+  public static List<MediaFile> getMediaFilesToRename(Movie movie) {
+    List<MediaFile> filesToRename = new ArrayList<>(movie.getMediaFiles(MediaFileType.VIDEO));
+
+    for (MediaFileType type : RENAME_ARTWORK_TYPES) {
+      if (MULTI_ARTWORK_TYPES.contains(type)) {
+        filesToRename.addAll(selectMultiArtwork(movie, type));
+      }
+      else {
+        MediaFile artwork = selectSingleArtwork(movie, type);
+        if (artwork != null) {
+          filesToRename.add(artwork);
+        }
+      }
     }
 
-    /**
-     * Normalize a manually entered video basename (strip whitespace and a matching video extension).
-     *
-     * @param videoBasename the entered video basename
-     * @param movie         the movie to get the video extension from
-     * @return the normalized video basename
-     */
-    public static String normalizeVideoBasename(String videoBasename, Movie movie) {
-        String normalized = StringUtils.defaultString(videoBasename).strip();
-        String extension = movie.getMainVideoFile().getExtension();
-        if (StringUtils.isNotBlank(extension) && normalized.toLowerCase(Locale.ROOT).endsWith("." + extension.toLowerCase(Locale.ROOT))) {
-            normalized = FilenameUtils.getBaseName(normalized);
-        }
-        return normalized;
+    MediaFile nfo = MediaFile.EMPTY_MEDIAFILE;
+    for (MediaFile mediaFile : movie.getMediaFiles(MediaFileType.NFO)) {
+      if (mediaFile.getFiledate() >= nfo.getFiledate() && MovieConnectors.isValidNFO(mediaFile.getFileAsPath())) {
+        nfo = new MediaFile(mediaFile);
+      }
     }
+    if (nfo != MediaFile.EMPTY_MEDIAFILE) {
+      filesToRename.add(nfo);
+    }
+
+    List<MediaFileType> otherExcludedTypes = new ArrayList<>(List.of(MediaFileType.VIDEO, MediaFileType.NFO, MediaFileType.SUBTITLE));
+    otherExcludedTypes.addAll(RENAME_ARTWORK_TYPES);
+    filesToRename.addAll(movie.getMediaFilesExceptType(otherExcludedTypes.toArray(new MediaFileType[0])));
+    filesToRename.addAll(movie.getMediaFiles(MediaFileType.SUBTITLE));
+
+    filesToRename.removeAll(Collections.singleton(null));
+    return filesToRename;
+  }
+
+  /**
+   * Select the single artwork file of the given type which should be used as the source for renaming.
+   * <p>
+   * If multiple files exist, the one matching the configured file naming is preferred (in the order of the settings). Only if no file matches any
+   * configured naming, the newest file is taken.
+   *
+   * @param movie
+   *          the movie to get the artwork for
+   * @param type
+   *          the artwork type
+   * @return the selected artwork or {@code null} if the movie has no artwork of this type
+   */
+  private static MediaFile selectSingleArtwork(Movie movie, MediaFileType type) {
+    List<MediaFile> candidates = movie.getMediaFiles(type);
+    if (ListUtils.isEmpty(candidates)) {
+      return null;
+    }
+    if (candidates.size() == 1) {
+      return new MediaFile(candidates.get(0));
+    }
+
+    for (IFileNaming naming : getConfiguredArtworkNamings(movie, type)) {
+      MediaFile match = null;
+      for (MediaFile candidate : candidates) {
+        if (matchesArtworkNaming(movie, candidate, naming) && (match == null || candidate.getFiledate() >= match.getFiledate())) {
+          match = candidate;
+        }
+      }
+      if (match != null) {
+        return new MediaFile(match);
+      }
+    }
+
+    // no file matches the configured naming scheme - take the newest one
+    return movie.getNewestMediaFilesOfType(type);
+  }
+
+  /**
+   * Get the configured artwork namings for the given artwork type.
+   *
+   * @param movie
+   *          the movie to get the namings for
+   * @param type
+   *          the artwork type
+   * @return the configured namings (can be empty)
+   */
+  private static List<? extends IFileNaming> getConfiguredArtworkNamings(Movie movie, MediaFileType type) {
+    return switch (type) {
+      case POSTER -> MovieArtworkHelper.getPosterNamesForMovie(movie);
+      case FANART -> MovieArtworkHelper.getFanartNamesForMovie(movie);
+      case BANNER -> MovieArtworkHelper.getBannerNamesForMovie(movie);
+      case CLEARART -> MovieArtworkHelper.getClearartNamesForMovie(movie);
+      case LOGO, CLEARLOGO -> MovieArtworkHelper.getClearlogoNamesForMovie(movie);
+      case THUMB -> MovieArtworkHelper.getThumbNamesForMovie(movie);
+      case DISC -> MovieArtworkHelper.getDiscartNamesForMovie(movie);
+      case KEYART -> MovieArtworkHelper.getKeyartNamesForMovie(movie);
+      case SQUAREART -> MovieArtworkHelper.getSquareartNamesForMovie(movie);
+      default -> Collections.emptyList();
+    };
+  }
+
+  /**
+   * Check whether the filename of the given media file matches the given artwork naming.
+   *
+   * @param movie
+   *          the movie to get the basename from
+   * @param mf
+   *          the media file to check
+   * @param naming
+   *          the naming to check against
+   * @return true when the filename of the media file matches the naming
+   */
+  private static boolean matchesArtworkNaming(Movie movie, MediaFile mf, IFileNaming naming) {
+    for (String ext : KNOWN_IMAGE_FILE_EXTENSIONS) {
+      String filename = MovieArtworkHelper.getArtworkFilename(movie, naming, ext);
+      if (StringUtils.isNotBlank(filename) && filename.equalsIgnoreCase(mf.getFilename())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Select all artwork files of the given multivalued type which should be used as the sources for renaming.
+   * <p>
+   * If multiple naming schemes are in use, only the scheme with the most artwork is taken. On a tie the configured scheme is preferred, and after
+   * that the scheme containing the newest file.
+   *
+   * @param movie
+   *          the movie to get the artwork for
+   * @param type
+   *          the artwork type
+   * @return the selected artwork files (can be empty)
+   */
+  private static List<MediaFile> selectMultiArtwork(Movie movie, MediaFileType type) {
+    List<MediaFile> candidates = movie.getMediaFiles(type);
+    if (ListUtils.isEmpty(candidates)) {
+      return Collections.emptyList();
+    }
+
+    Map<String, List<MediaFile>> groups = new LinkedHashMap<>();
+    for (MediaFile candidate : candidates) {
+      groups.computeIfAbsent(getArtworkScheme(type, candidate), scheme -> new ArrayList<>()).add(candidate);
+    }
+
+    String selectedScheme = null;
+    List<MediaFile> selected = null;
+    for (Map.Entry<String, List<MediaFile>> group : groups.entrySet()) {
+      if (selected == null || group.getValue().size() > selected.size() || (group.getValue().size() == selected.size()
+          && isPreferredArtworkGroup(movie, type, group.getKey(), selectedScheme, group.getValue(), selected))) {
+        selected = group.getValue();
+        selectedScheme = group.getKey();
+      }
+    }
+
+    if (selected == null) {
+      return Collections.emptyList();
+    }
+
+    return cloneMediaFiles(selected);
+  }
+
+  /**
+   * Decide whether the given artwork group should be preferred over the currently selected group when both contain the same amount of artwork.
+   *
+   * @param movie
+   *          the movie to get the configured naming from
+   * @param type
+   *          the artwork type
+   * @param scheme
+   *          the scheme of the group to check
+   * @param currentScheme
+   *          the scheme of the currently selected group
+   * @param group
+   *          the group to check
+   * @param current
+   *          the currently selected group
+   * @return true when the group to check should be preferred
+   */
+  private static boolean isPreferredArtworkGroup(Movie movie, MediaFileType type, String scheme, String currentScheme, List<MediaFile> group,
+      List<MediaFile> current) {
+    if (type == MediaFileType.EXTRAFANART) {
+      List<MovieExtraFanartNaming> configured = MovieArtworkHelper.getExtraFanartNamesForMovie(movie);
+      if (!configured.isEmpty()) {
+        String configuredScheme = configured.get(0).name();
+        boolean schemeConfigured = configuredScheme.equals(scheme);
+        boolean currentConfigured = configuredScheme.equals(currentScheme);
+        if (schemeConfigured != currentConfigured) {
+          return schemeConfigured;
+        }
+      }
+    }
+    else if (type == MediaFileType.EXTRATHUMB) {
+      boolean schemeThumb = "thumb".equals(scheme);
+      boolean currentThumb = "thumb".equals(currentScheme);
+      if (schemeThumb != currentThumb) {
+        return schemeThumb;
+      }
+    }
+
+    // still ambiguous - prefer the group containing the newest file
+    return getNewestFiledate(group) > getNewestFiledate(current);
+  }
+
+  /**
+   * Get the naming scheme of the given multivalued artwork file.
+   *
+   * @param type
+   *          the artwork type
+   * @param mf
+   *          the media file to get the scheme for
+   * @return the scheme of the artwork file
+   */
+  private static String getArtworkScheme(MediaFileType type, MediaFile mf) {
+    if (type == MediaFileType.EXTRAFANART) {
+      MovieExtraFanartNaming naming = MovieArtworkHelper.getExtraFanartNaming(mf);
+      return naming == null ? "" : naming.name();
+    }
+
+    // extrathumb: the filename without the index (e.g. thumb, landscape)
+    return FilenameUtils.getBaseName(mf.getFilename()).replaceFirst("\\d+$", "").toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Clone the given media files and sort them by their filename.
+   *
+   * @param mediaFiles
+   *          the media files to clone
+   * @return the cloned and sorted media files
+   */
+  private static List<MediaFile> cloneMediaFiles(List<MediaFile> mediaFiles) {
+    List<MediaFile> clones = new ArrayList<>(mediaFiles.size());
+    for (MediaFile mediaFile : mediaFiles) {
+      clones.add(new MediaFile(mediaFile));
+    }
+    clones.sort(Comparator.comparing(MediaFile::getFilename, String.CASE_INSENSITIVE_ORDER));
+    return clones;
+  }
+
+  /**
+   * Get the newest file date of the given media files.
+   *
+   * @param mediaFiles
+   *          the media files to check
+   * @return the newest file date or 0
+   */
+  private static long getNewestFiledate(List<MediaFile> mediaFiles) {
+    long newest = 0;
+    for (MediaFile mediaFile : mediaFiles) {
+      if (mediaFile.getFiledate() > newest) {
+        newest = mediaFile.getFiledate();
+      }
+    }
+    return newest;
+  }
+
+  /**
+   * Check whether the given media file type is handled as artwork by the movie renamer.
+   *
+   * @param type
+   *          the media file type
+   * @return true when the type is one of the artwork types
+   */
+  static boolean isArtworkType(MediaFileType type) {
+    return RENAME_ARTWORK_TYPES.contains(type);
+  }
+
+  /**
+   * Normalize a manually entered video basename (strip whitespace and a matching video extension).
+   *
+   * @param videoBasename
+   *          the entered video basename
+   * @param movie
+   *          the movie to get the video extension from
+   * @return the normalized video basename
+   */
+  public static String normalizeVideoBasename(String videoBasename, Movie movie) {
+    String normalized = StringUtils.defaultString(videoBasename).strip();
+    String extension = movie.getMainVideoFile().getExtension();
+    if (StringUtils.isNotBlank(extension) && normalized.toLowerCase(Locale.ROOT).endsWith("." + extension.toLowerCase(Locale.ROOT))) {
+      normalized = FilenameUtils.getBaseName(normalized);
+    }
+    return normalized;
+  }
 
   /**
    * Rename movie inside the actual datasource.
@@ -345,16 +577,19 @@ public class MovieRenamer {
     renameMovie(movie, renamerProfile, null);
   }
 
-    /**
-     * Rename movie inside the actual datasource using an optional manually edited target.
-     *
-     * @param movie          the movie
-     * @param renamerProfile the {@link MovieRenamerProfile} to use
-     * @param target         the manually edited target or {@code null} to calculate it from the profile
-     * @return true when the rename was successful
-     */
-    public static boolean renameMovie(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
-        boolean posterRenamed = false;
+  /**
+   * Rename movie inside the actual datasource using an optional manually edited target.
+   *
+   * @param movie
+   *          the movie
+   * @param renamerProfile
+   *          the {@link MovieRenamerProfile} to use
+   * @param target
+   *          the manually edited target or {@code null} to calculate it from the profile
+   * @return true when the rename was successful
+   */
+  public static boolean renameMovie(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
+    boolean posterRenamed = false;
     boolean fanartRenamed = false;
 
     // check if a datasource is set
@@ -364,24 +599,24 @@ public class MovieRenamer {
     }
 
     if (movie.getMediaFiles(MediaFileType.VIDEO).isEmpty()) {
-        LOGGER.error("No video file set for movie '{}' - aborting!", movie.getTitle());
-        return false;
+      LOGGER.error("No video file set for movie '{}' - aborting!", movie.getTitle());
+      return false;
     }
 
-        if (movie.getTitle().isEmpty()) {
+    if (movie.getTitle().isEmpty()) {
       LOGGER.error("Won't rename movie '{}' - not even title is set?", movie.getPathNIO());
       return false;
     }
 
     if (target != null) {
-        List<String> problems = MovieRenamePreflight.validate(movie, renamerProfile, target);
-        if (!problems.isEmpty()) {
-            LOGGER.error("Manual rename of movie '{}' aborted - {}", movie.getTitle(), String.join("; ", problems));
-            return false;
-        }
+      List<String> problems = MovieRenamePreflight.validate(movie, renamerProfile, target);
+      if (!problems.isEmpty()) {
+        LOGGER.error("Manual rename of movie '{}' aborted - {}", movie.getTitle(), String.join("; ", problems));
+        return false;
+      }
     }
 
-        // all the good & needed mediafiles & history
+    // all the good & needed mediafiles & history
     List<MediaFile> needed = new ArrayList<>();
     List<MediaFile> cleanup = new ArrayList<>();
     MediaEntityFilenameHistory fileNameHistory = new MediaEntityFilenameHistory();
@@ -401,9 +636,10 @@ public class MovieRenamer {
     String newPathname = "";
     if (target != null) {
       // already absolute and normalized
-        newPathname = getTargetMovieDir(movie, renamerProfile, target).toString();
-    } else if (renamerProfile.isRenamerPathnameEnabled()) {
-        newPathname = createDestinationForFoldername(renamerProfile, movie);
+      newPathname = getTargetMovieDir(movie, renamerProfile, target).toString();
+    }
+    else if (renamerProfile.isRenamerPathnameEnabled()) {
+      newPathname = createDestinationForFoldername(renamerProfile, movie);
     }
     // abs
     String oldPathname = movie.getPathNIO().toString();
@@ -411,17 +647,18 @@ public class MovieRenamer {
     if (!newPathname.isEmpty()) {
       try {
         if (target == null) {
-            newPathname = Paths.get(movie.getDataSource(), newPathname).toString();
+          newPathname = Paths.get(movie.getDataSource(), newPathname).toString();
         }
-          if (!renameMovieFolder(movie, newPathname, renamerProfile, target != null)) {
-              return false;
-          }
-      } catch (Exception e) {
+        if (!renameMovieFolder(movie, newPathname, renamerProfile, target != null)) {
+          return false;
+        }
+      }
+      catch (Exception e) {
         LOGGER.warn("New movie folder name '{}' is not allowed - '{}'", newPathname, e.getMessage());
         if (target != null) {
-            return false;
+          return false;
         }
-          newPathname = movie.getPathNIO().toString();
+        newPathname = movie.getPathNIO().toString();
       }
     } // folder pattern empty
     else {
@@ -475,21 +712,21 @@ public class MovieRenamer {
 
     // BASENAME
     String oldVideoBasename = getOldVideoBasename(movie);
-        String newVideoBasename = getNewVideoBasename(movie, renamerProfile, target);
-        Path targetMovieDir = target != null ? getTargetMovieDir(movie, renamerProfile, target) : null;
+    String newVideoBasename = getNewVideoBasename(movie, renamerProfile, target);
+    Path targetMovieDir = target != null ? getTargetMovieDir(movie, renamerProfile, target) : null;
 
-        List<MediaFile> filesToRename = getMediaFilesToRename(movie);
+    List<MediaFile> filesToRename = getMediaFilesToRename(movie);
 
-        // ######################################################################
+    // ######################################################################
     // ## rename VIDEO (move 1:1)
     // ######################################################################
     for (MediaFile vid : filesToRename) {
-        if (vid.getType() != MediaFileType.VIDEO) {
-            continue;
-        }
-        LOGGER.trace("Rename 1:1 {} - {}", vid.getType(), vid.getFileAsPath());
+      if (vid.getType() != MediaFileType.VIDEO) {
+        continue;
+      }
+      LOGGER.trace("Rename 1:1 {} - {}", vid.getType(), vid.getFileAsPath());
       MediaFile newMF = generateFilename(movie, vid, newVideoBasename, renamerProfile, targetMovieDir).get(0); // there can be only one
-        boolean ok = moveFile(vid.getFileAsPath(), newMF.getFileAsPath());
+      boolean ok = moveFile(vid.getFileAsPath(), newMF.getFileAsPath());
       if (ok) {
         fileNameHistory.addFilenameHistory(createFilenameHistory(newPathname, vid.getFileAsPath(), newMF.getFileAsPath()));
         vid.setFile(newMF.getFileAsPath()); // update
@@ -504,23 +741,23 @@ public class MovieRenamer {
 
         return false;
       }
-        needed.add(vid); // add vid, since we're updating existing MF object
+      needed.add(vid); // add vid, since we're updating existing MF object
     }
 
     // ######################################################################
     // ## rename POSTER, FANART, BANNER, CLEARART, THUMB, LOGO, CLEARLOGO, DISCART, KEYART (copy 1:N)
     // ######################################################################
-    // we can have multiple ones, just get the newest one and copy(overwrite) them to all needed
+    // the source files have already been selected by getMediaFilesToRename() - copy them to all needed names
     List<MediaFile> mfs = new ArrayList<>();
     for (MediaFile mf : filesToRename) {
-        if (isArtworkType(mf.getType())) {
-            mfs.add(mf);
-        }
+      if (isArtworkType(mf.getType())) {
+        mfs.add(mf);
+      }
     }
-        for (MediaFile mf : mfs) {
-            LOGGER.trace("Rename 1:N {} - {}", mf.getType(), mf.getFileAsPath());
+    for (MediaFile mf : mfs) {
+      LOGGER.trace("Rename 1:N {} - {}", mf.getType(), mf.getFileAsPath());
       List<MediaFile> newMFs = generateFilename(movie, mf, newVideoBasename, renamerProfile, targetMovieDir); // 1:N
-            for (MediaFile newMF : newMFs) {
+      for (MediaFile newMF : newMFs) {
         posterRenamed = true;
         fanartRenamed = true;
         boolean ok = copyFile(mf.getFileAsPath(), newMF.getFileAsPath());
@@ -549,18 +786,18 @@ public class MovieRenamer {
     // ## rename NFO (copy 1:N) - only TMM NFOs
     // ######################################################################
     // the newest, valid TMM NFO is already part of the shared selection
-        MediaFile nfo = MediaFile.EMPTY_MEDIAFILE;
+    MediaFile nfo = MediaFile.EMPTY_MEDIAFILE;
     for (MediaFile mf : filesToRename) {
-        if (mf.getType() == MediaFileType.NFO) {
-            nfo = mf;
-            break;
-        }
+      if (mf.getType() == MediaFileType.NFO) {
+        nfo = mf;
+        break;
+      }
     }
 
-        if (nfo != MediaFile.EMPTY_MEDIAFILE) { // one valid found? copy our NFO to all variants
+    if (nfo != MediaFile.EMPTY_MEDIAFILE) { // one valid found? copy our NFO to all variants
       List<MediaFile> newNFOs = generateFilename(movie, nfo, newVideoBasename, renamerProfile, targetMovieDir); // 1:N
-            if (!newNFOs.isEmpty()) {
-                // ok, at least one has been set up
+      if (!newNFOs.isEmpty()) {
+        // ok, at least one has been set up
         for (MediaFile newNFO : newNFOs) {
           boolean ok = copyFile(nfo.getFileAsPath(), newNFO.getFileAsPath());
           if (ok) {
@@ -598,14 +835,14 @@ public class MovieRenamer {
     // ## rename all other types (copy 1:1)
     // ######################################################################
     for (MediaFile other : filesToRename) {
-        if (other.getType() == MediaFileType.VIDEO || other.getType() == MediaFileType.NFO || isArtworkType(other.getType())
-                || other.getType() == MediaFileType.SUBTITLE) {
-            continue;
-        }
-        LOGGER.trace("Rename 1:1 {} - {}", other.getType(), other.getFileAsPath());
+      if (other.getType() == MediaFileType.VIDEO || other.getType() == MediaFileType.NFO || isArtworkType(other.getType())
+          || other.getType() == MediaFileType.SUBTITLE) {
+        continue;
+      }
+      LOGGER.trace("Rename 1:1 {} - {}", other.getType(), other.getFileAsPath());
 
       List<MediaFile> newMFs = generateFilename(movie, other, newVideoBasename, oldVideoBasename, renamerProfile, targetMovieDir); // 1:N
-        newMFs.removeAll(Collections.singleton(null)); // remove all NULL ones!
+      newMFs.removeAll(Collections.singleton(null)); // remove all NULL ones!
       for (MediaFile newMF : newMFs) {
         boolean ok = copyFile(other.getFileAsPath(), newMF.getFileAsPath());
         if (ok) {
@@ -624,12 +861,12 @@ public class MovieRenamer {
     // ## rename SUBTITLEs (copy 1:1)
     // ######################################################################
     for (MediaFile sub : filesToRename) {
-        if (sub.getType() != MediaFileType.SUBTITLE) {
-            continue;
-        }
-        LOGGER.trace("Rename 1:1 {} - {}", sub.getType(), sub.getFileAsPath());
+      if (sub.getType() != MediaFileType.SUBTITLE) {
+        continue;
+      }
+      LOGGER.trace("Rename 1:1 {} - {}", sub.getType(), sub.getFileAsPath());
       MediaFile newMF = generateFilename(movie, sub, newVideoBasename, oldVideoBasename, renamerProfile, targetMovieDir).get(0);
-        boolean ok = moveFile(sub.getFileAsPath(), newMF.getFileAsPath());
+      boolean ok = moveFile(sub.getFileAsPath(), newMF.getFileAsPath());
       if (ok) {
         if (sub.getFilename().endsWith(".sub")) {
           // when having a .sub, also rename .idx (don't care if error)
@@ -671,7 +908,7 @@ public class MovieRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-          ImageCache.cacheImageAsync(gfx);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -862,7 +1099,7 @@ public class MovieRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-          ImageCache.cacheImageAsync(gfx);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -925,80 +1162,87 @@ public class MovieRenamer {
    * @return true when the folder can be used
    */
   static boolean canRenameMovieFolder(Movie movie, Path destDir, MovieRenamerProfile renamerProfile, boolean manualTarget) {
-      Path srcDir = movie.getPathNIO();
+    Path srcDir = movie.getPathNIO();
     if (srcDir.toAbsolutePath().normalize().equals(destDir.toAbsolutePath().normalize())) {
-        return true;
+      return true;
     }
 
-      boolean newDestIsMultiMovieDir = determineNewDestIsMultiMovieDir(destDir, renamerProfile, manualTarget);
-      if (!movie.isMultiMovieDir() && !newDestIsMultiMovieDir) {
-          return !destinationExists(srcDir, destDir);
-      }
-      if (movie.isMultiMovieDir() && !newDestIsMultiMovieDir) {
-          return !Files.exists(destDir);
-      }
+    boolean newDestIsMultiMovieDir = determineNewDestIsMultiMovieDir(destDir, renamerProfile, manualTarget);
+    if (!movie.isMultiMovieDir() && !newDestIsMultiMovieDir) {
+      return !destinationExists(srcDir, destDir);
+    }
+    if (movie.isMultiMovieDir() && !newDestIsMultiMovieDir) {
+      return !Files.exists(destDir);
+    }
 
-      // MMD target: an existing folder can be used, a missing one will be created
-      return true;
+    // MMD target: an existing folder can be used, a missing one will be created
+    return true;
   }
 
-    /**
-     * Determine whether the destination folder has to be treated as a multi movie directory.
-     *
-     * @param destDir        the target folder
-     * @param renamerProfile the {@link MovieRenamerProfile} to use
-     * @param manualTarget   true when the destination was manually entered
-     * @return true when the destination is treated as a multi movie directory
-     */
-    private static boolean determineNewDestIsMultiMovieDir(Path destDir, MovieRenamerProfile renamerProfile, boolean manualTarget) {
-        // re-evaluate multiMovieDir based on renamer settings
-        // folder MUST BE UNIQUE, we need at least a T/E-Y combo or IMDBid
-        // so if renaming just to a fixed pattern (eg "$S"), movie will downgrade to a MMD
-        // a manually entered target is exactly what the user wants - do not degrade it via the profile pattern
-        if (!manualTarget && !isFolderPatternUnique(renamerProfile.getRenamerPathname())) {
-            return true;
-        }
-
-        // check if the target folder already exists (and is not empty)
-        // check if the user wants this behavior
-        try {
-            return Files.exists(destDir) && !Utils.isFolderEmpty(destDir) && renamerProfile.isAllowMultipleMoviesInSameDir();
-        } catch (Exception e) {
-            LOGGER.warn("Could not check if dir '{}' exists/is empty - '{}'", destDir, e.getMessage());
-            return false;
-        }
+  /**
+   * Determine whether the destination folder has to be treated as a multi movie directory.
+   *
+   * @param destDir
+   *          the target folder
+   * @param renamerProfile
+   *          the {@link MovieRenamerProfile} to use
+   * @param manualTarget
+   *          true when the destination was manually entered
+   * @return true when the destination is treated as a multi movie directory
+   */
+  private static boolean determineNewDestIsMultiMovieDir(Path destDir, MovieRenamerProfile renamerProfile, boolean manualTarget) {
+    // re-evaluate multiMovieDir based on renamer settings
+    // folder MUST BE UNIQUE, we need at least a T/E-Y combo or IMDBid
+    // so if renaming just to a fixed pattern (eg "$S"), movie will downgrade to a MMD
+    // a manually entered target is exactly what the user wants - do not degrade it via the profile pattern
+    if (!manualTarget && !isFolderPatternUnique(renamerProfile.getRenamerPathname())) {
+      return true;
     }
 
-    /**
-     * Check whether the destination folder exists and is not the source folder itself.
-     *
-     * @param srcDir  the source folder
-     * @param destDir the destination folder
-     * @return true when the destination exists and is a different folder
-     */
-    private static boolean destinationExists(Path srcDir, Path destDir) {
-        if (!Files.exists(destDir)) {
-            return false;
-        }
-        try {
-            return !Files.isSameFile(destDir, srcDir);
-        } catch (IOException e) {
-            LOGGER.warn("Could not compare folders '{}' and '{}' - '{}'", srcDir, destDir, e.getMessage());
-            return true;
-        }
+    // check if the target folder already exists (and is not empty)
+    // check if the user wants this behavior
+    try {
+      return Files.exists(destDir) && !Utils.isFolderEmpty(destDir) && renamerProfile.isAllowMultipleMoviesInSameDir();
     }
+    catch (Exception e) {
+      LOGGER.warn("Could not check if dir '{}' exists/is empty - '{}'", destDir, e.getMessage());
+      return false;
+    }
+  }
 
-    private static boolean renameMovieFolder(Movie movie, String newPathname, MovieRenamerProfile renamerProfile, boolean manualTarget) {
-        Path srcDir = movie.getPathNIO();
-        Path destDir = Paths.get(newPathname);
-        if (!srcDir.toAbsolutePath().toString().equals(destDir.toAbsolutePath().toString())) {
-            boolean newDestIsMultiMovieDir = determineNewDestIsMultiMovieDir(destDir, renamerProfile, manualTarget);
-            if (newDestIsMultiMovieDir && (manualTarget || isFolderPatternUnique(renamerProfile.getRenamerPathname()))) {
-                // destination folder exists and is not empty - assume there is another movie -> MMD = true
-                MessageManager.getInstance()
-                        .pushMessage(new Message(MessageLevel.INFO, srcDir, "message.renamer.mergetommd", new String[]{movie.getTitle()}));
-            }
-            LOGGER.debug("movie willBeMulti?: {}", newDestIsMultiMovieDir);
+  /**
+   * Check whether the destination folder exists and is not the source folder itself.
+   *
+   * @param srcDir
+   *          the source folder
+   * @param destDir
+   *          the destination folder
+   * @return true when the destination exists and is a different folder
+   */
+  private static boolean destinationExists(Path srcDir, Path destDir) {
+    if (!Files.exists(destDir)) {
+      return false;
+    }
+    try {
+      return !Files.isSameFile(destDir, srcDir);
+    }
+    catch (IOException e) {
+      LOGGER.warn("Could not compare folders '{}' and '{}' - '{}'", srcDir, destDir, e.getMessage());
+      return true;
+    }
+  }
+
+  private static boolean renameMovieFolder(Movie movie, String newPathname, MovieRenamerProfile renamerProfile, boolean manualTarget) {
+    Path srcDir = movie.getPathNIO();
+    Path destDir = Paths.get(newPathname);
+    if (!srcDir.toAbsolutePath().toString().equals(destDir.toAbsolutePath().toString())) {
+      boolean newDestIsMultiMovieDir = determineNewDestIsMultiMovieDir(destDir, renamerProfile, manualTarget);
+      if (newDestIsMultiMovieDir && (manualTarget || isFolderPatternUnique(renamerProfile.getRenamerPathname()))) {
+        // destination folder exists and is not empty - assume there is another movie -> MMD = true
+        MessageManager.getInstance()
+            .pushMessage(new Message(MessageLevel.INFO, srcDir, "message.renamer.mergetommd", new String[] { movie.getTitle() }));
+      }
+      LOGGER.debug("movie willBeMulti?: {}", newDestIsMultiMovieDir);
 
       // ######################################################################
       // ## 1) old = separate movie dir, and new too -> move folder
@@ -1109,32 +1353,35 @@ public class MovieRenamer {
    * @return the old video basename
    */
   public static String getOldVideoBasename(Movie movie) {
-      String oldVideoBasename = Utils.cleanStackingMarkers(movie.getMainVideoFile().getBasename());
-      if (StringUtils.isBlank(oldVideoBasename)) {
-          oldVideoBasename = movie.getVideoBasenameWithoutStacking();
-      }
-      return oldVideoBasename;
+    String oldVideoBasename = Utils.cleanStackingMarkers(movie.getMainVideoFile().getBasename());
+    if (StringUtils.isBlank(oldVideoBasename)) {
+      oldVideoBasename = movie.getVideoBasenameWithoutStacking();
+    }
+    return oldVideoBasename;
   }
 
-    /**
-     * Get the new video basename for the given rename target; falls back to the profile generated basename.
-     *
-     * @param movie          the {@link Movie} to create the basename for
-     * @param renamerProfile the {@link MovieRenamerProfile}
-     * @param target         the manually edited target or {@code null} to generate the basename from the profile
-     * @return the new video basename
-     */
-    public static String getNewVideoBasename(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
-        if (target != null && StringUtils.isNotBlank(target.videoBasename())) {
-            return normalizeVideoBasename(target.videoBasename(), movie);
-        }
-        return generateNewVideoBasename(movie, renamerProfile);
+  /**
+   * Get the new video basename for the given rename target; falls back to the profile generated basename.
+   *
+   * @param movie
+   *          the {@link Movie} to create the basename for
+   * @param renamerProfile
+   *          the {@link MovieRenamerProfile}
+   * @param target
+   *          the manually edited target or {@code null} to generate the basename from the profile
+   * @return the new video basename
+   */
+  public static String getNewVideoBasename(Movie movie, MovieRenamerProfile renamerProfile, MovieRenameTarget target) {
+    if (target != null && StringUtils.isNotBlank(target.videoBasename())) {
+      return normalizeVideoBasename(target.videoBasename(), movie);
     }
+    return generateNewVideoBasename(movie, renamerProfile);
+  }
 
-    /**
-     * generates renamed filename(s) per MF
-     *
-     * @param movie
+  /**
+   * generates renamed filename(s) per MF
+   *
+   * @param movie
    *          the movie (for datasource, path)
    * @param mf
    *          the MF
@@ -1148,26 +1395,31 @@ public class MovieRenamer {
     return generateFilename(movie, mf, newVideoFileName, "", renamerProfile, null);
   }
 
-    /**
-     * generates renamed filename(s) per MF
-     *
-     * @param movie            the movie (for datasource, path)
-     * @param mf               the MF
-     * @param newVideoFileName the basename of the renamed videoFileName (saved earlier)
-     * @param renamerProfile   the {@link MovieRenamerProfile} to use
-     * @param targetMovieDir   the manually selected target directory or {@code null} to calculate it from the profile
-     * @return list of renamed filename
-     */
-    public static List<MediaFile> generateFilename(Movie movie, MediaFile mf, String newVideoFileName, MovieRenamerProfile renamerProfile,
-                                                   Path targetMovieDir) {
-        return generateFilename(movie, mf, newVideoFileName, "", renamerProfile, targetMovieDir);
-    }
+  /**
+   * generates renamed filename(s) per MF
+   *
+   * @param movie
+   *          the movie (for datasource, path)
+   * @param mf
+   *          the MF
+   * @param newVideoFileName
+   *          the basename of the renamed videoFileName (saved earlier)
+   * @param renamerProfile
+   *          the {@link MovieRenamerProfile} to use
+   * @param targetMovieDir
+   *          the manually selected target directory or {@code null} to calculate it from the profile
+   * @return list of renamed filename
+   */
+  public static List<MediaFile> generateFilename(Movie movie, MediaFile mf, String newVideoFileName, MovieRenamerProfile renamerProfile,
+      Path targetMovieDir) {
+    return generateFilename(movie, mf, newVideoFileName, "", renamerProfile, targetMovieDir);
+  }
 
-    /**
-     * generates renamed filename(s) per MF
-     *
-     * @param movie
-     *          the movie (for datasource, path)
+  /**
+   * generates renamed filename(s) per MF
+   *
+   * @param movie
+   *          the movie (for datasource, path)
    * @param mf
    *          the MF
    * @param newVideoFileName
@@ -1183,59 +1435,69 @@ public class MovieRenamer {
     return generateFilename(movie, mf, newVideoFileName, oldVideoFileName, renamerProfile, null);
   }
 
-    /**
-     * generates renamed filename(s) per MF
-     *
-     * @param movie            the movie (for datasource, path)
-     * @param mf               the MF
-     * @param newVideoFileName the basename of the renamed videoFileName (saved earlier)
-     * @param oldVideoFileName the basename of the ORIGINAL videoFileName (saved earlier)
-     * @param renamerProfile   the {@link MovieRenamerProfile} to use
-     * @param targetMovieDir   the manually selected target directory or {@code null} to calculate it from the profile
-     * @return list of renamed filename
-     */
-    public static List<MediaFile> generateFilename(Movie movie, MediaFile mf, String newVideoFileName, String oldVideoFileName,
-                                                   MovieRenamerProfile renamerProfile, Path targetMovieDir) {
+  /**
+   * generates renamed filename(s) per MF
+   *
+   * @param movie
+   *          the movie (for datasource, path)
+   * @param mf
+   *          the MF
+   * @param newVideoFileName
+   *          the basename of the renamed videoFileName (saved earlier)
+   * @param oldVideoFileName
+   *          the basename of the ORIGINAL videoFileName (saved earlier)
+   * @param renamerProfile
+   *          the {@link MovieRenamerProfile} to use
+   * @param targetMovieDir
+   *          the manually selected target directory or {@code null} to calculate it from the profile
+   * @return list of renamed filename
+   */
+  public static List<MediaFile> generateFilename(Movie movie, MediaFile mf, String newVideoFileName, String oldVideoFileName,
+      MovieRenamerProfile renamerProfile, Path targetMovieDir) {
 
-        // return list of all generated MFs
-        List<MediaFile> newFiles = new ArrayList<>();
-        boolean newDestIsMultiMovieDir = movie.isMultiMovieDir();
+    // return list of all generated MFs
+    List<MediaFile> newFiles = new ArrayList<>();
+    boolean newDestIsMultiMovieDir = movie.isMultiMovieDir();
 
     Path newMovieDir = movie.getPathNIO();
     if (targetMovieDir != null) {
       newMovieDir = targetMovieDir;
       if (targetMovieDir.equals(movie.getPathNIO())) {
-          newDestIsMultiMovieDir = movie.isMultiMovieDir();
-      } else {
-          newDestIsMultiMovieDir = determineNewDestIsMultiMovieDir(targetMovieDir, renamerProfile, true);
+        newDestIsMultiMovieDir = movie.isMultiMovieDir();
       }
-    } else {
-        String newPathname = "";
+      else {
+        newDestIsMultiMovieDir = determineNewDestIsMultiMovieDir(targetMovieDir, renamerProfile, true);
+      }
+    }
+    else {
+      String newPathname = "";
 
-        String pattern = renamerProfile.getRenamerPathname();
-        // keep MMD setting unless renamer pattern is not empty and enabled
-        if (renamerProfile.isRenamerPathnameEnabled() && StringUtils.isNotBlank(pattern)) {
-            // re-evaluate multiMovieDir based on renamer settings
-            // folder MUST BE UNIQUE, so we need at least a T/E-Y combo or IMDBid
-            // If renaming just to a fixed pattern (eg "$S"), movie will downgrade to a MMD
-            newDestIsMultiMovieDir = !MovieRenamer.isFolderPatternUnique(pattern);
-            newPathname = MovieRenamer.createDestinationForFoldername(renamerProfile, movie);
-        } else {
-            // keep same dir
-            // Path relativize(Path other)
-            newPathname = Utils.relPath(Paths.get(movie.getDataSource()), movie.getPathNIO());
-        }
+      String pattern = renamerProfile.getRenamerPathname();
+      // keep MMD setting unless renamer pattern is not empty and enabled
+      if (renamerProfile.isRenamerPathnameEnabled() && StringUtils.isNotBlank(pattern)) {
+        // re-evaluate multiMovieDir based on renamer settings
+        // folder MUST BE UNIQUE, so we need at least a T/E-Y combo or IMDBid
+        // If renaming just to a fixed pattern (eg "$S"), movie will downgrade to a MMD
+        newDestIsMultiMovieDir = !MovieRenamer.isFolderPatternUnique(pattern);
+        newPathname = MovieRenamer.createDestinationForFoldername(renamerProfile, movie);
+      }
+      else {
+        // keep same dir
+        // Path relativize(Path other)
+        newPathname = Utils.relPath(Paths.get(movie.getDataSource()), movie.getPathNIO());
+      }
 
-        try {
-            newMovieDir = Paths.get(movie.getDataSource(), newPathname);
-        } catch (Exception e) {
-            LOGGER.warn("New movie folder name '{}' is not allowed - '{}'", newPathname, e.getMessage());
-        }
+      try {
+        newMovieDir = Paths.get(movie.getDataSource(), newPathname);
+      }
+      catch (Exception e) {
+        LOGGER.warn("New movie folder name '{}' is not allowed - '{}'", newPathname, e.getMessage());
+      }
     }
 
-        String newFilename = newVideoFileName;
-        if (StringUtils.isBlank(newFilename)) {
-            // empty only when first generating basename, so generation here is OK
+    String newFilename = newVideoFileName;
+    if (StringUtils.isBlank(newFilename)) {
+      // empty only when first generating basename, so generation here is OK
       newFilename = createDestinationForFilename(renamerProfile, movie);
     }
     // when renaming with $originalFilename, we get already the extension added!
@@ -2069,7 +2331,7 @@ public class MovieRenamer {
    */
   public static boolean copyFile(Path oldFilename, Path newFilename) {
     if (!oldFilename.toAbsolutePath().toString().equals(newFilename.toAbsolutePath().toString())) {
-        LOGGER.debug("copy file {} to {}", oldFilename, newFilename);
+      LOGGER.debug("copy file {} to {}", oldFilename, newFilename);
       if (oldFilename.equals(newFilename)) {
         // windows: name differs, but File() is the same!!!
         // use move in this case, which handles this

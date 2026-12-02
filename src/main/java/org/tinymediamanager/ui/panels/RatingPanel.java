@@ -76,70 +76,77 @@ public class RatingPanel extends JPanel {
       add(new RatingContainer(rating));
     }
 
-    // 3. rotten tomatoes rating
+    // 3. rotten tomatoes critics
     rating = ratings.get("tomatometerallcritics");
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 4. metacritic rating
+    // 4. rotten tomatoes audience
+    rating = ratings.get("tomatometerallaudience");
+    if (rating != null) {
+      addedRatings.add(rating);
+      add(new RatingContainer(rating));
+    }
+
+    // 5. metacritic rating
     rating = ratings.get(MediaMetadata.METACRITIC);
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 5. tmdb rating
+    // 6. tmdb rating
     rating = ratings.get(MediaMetadata.TMDB);
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 6. tvdb rating
+    // 7. tvdb rating
     rating = ratings.get(MediaMetadata.TVDB);
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 7. trakt.tv rating
+    // 8. trakt.tv rating
     rating = ratings.get(MediaMetadata.TRAKT_TV);
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 8. Letterboxd rating
+    // 9. Letterboxd rating
     rating = ratings.get(MediaMetadata.LETTERBOXD);
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 9. MyAnimeList rating
+    // 10. MyAnimeList rating
     rating = ratings.get(MediaMetadata.MY_ANIME_LIST);
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 10. Roger Ebert rating
+    // 11. Roger Ebert rating
     rating = ratings.get(MediaMetadata.ROGER_EBERT);
     if (rating != null) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 11. the custom rating (if it has not been added yet)
+    // 12. the custom rating (if it has not been added yet)
     rating = ratings.get("custom");
     if (rating != null && !addedRatings.contains(rating)) {
       addedRatings.add(rating);
       add(new RatingContainer(rating));
     }
 
-    // 12. last but not least NFO/Default if none has been added yet
+    // 13. last but not least NFO/Default if none has been added yet
     if (addedRatings.isEmpty()) {
       rating = ratings.get(MediaRating.DEFAULT);
       if (rating == null) {
@@ -151,7 +158,7 @@ public class RatingPanel extends JPanel {
       }
     }
 
-    // 13. no one added yet? just add the empty rating logo
+    // 14. no one added yet? just add the empty rating logo
     if (addedRatings.isEmpty()) {
       add(new RatingContainer(MediaMetadata.EMPTY_RATING));
     }
@@ -188,6 +195,11 @@ public class RatingPanel extends JPanel {
 
         case "tomatometerallcritics":
           logo = new JLabel(IconManager.RATING_TOMATOMETER);
+          value = new JLabel(String.format("%.0f%%", rating.getRating()));
+          break;
+
+        case "tomatometerallaudience":
+          logo = new JLabel(IconManager.RATING_POPCORN);
           value = new JLabel(String.format("%.0f%%", rating.getRating()));
           break;
 

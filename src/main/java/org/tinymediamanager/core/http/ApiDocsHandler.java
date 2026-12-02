@@ -99,7 +99,7 @@ public class ApiDocsHandler implements HttpHandler {
       | `assignMovieSet` | 2 - scrape | – | assign the movies to their movie sets (needs the scraped `movie set` data) |
       | `setWatched` | 2 - scrape | `watched`: `true` (default) / `false`, `playcount`: play count to set (default: `1` when watched, else `0`) | set the watched state of the movies |
       | `downloadTrailer` | 3 - download | `onlyMissing`: `true` (default) / `false` | download trailers |
-      | `downloadSubtitle` | 3 - download | `language`: subtitle language, `onlyMissing`: `true` (default) / `false` | search and download subtitles |
+      | `downloadSubtitle` | 3 - download | `language`: subtitle language, `onlyMissing`: `true` (default) / `false`, `forceBestMatch`: `true` / `false` (default: the subtitle force best match setting) | search and download subtitles - with `forceBestMatch` the best matching subtitle is downloaded even without a hash match |
       | `downloadMissingArtwork` | 3 - download | `scraper`: comma separated list of artwork scraper ids | download missing artwork |
       | `rename` | 4 - rename | `profile`: name of the renamer profile to use | rename and move the files of the movies |
       | `export` | 5 - export | `template`: name of the export template, `exportPath`: destination folder (both required) | export the movies with an export template |
@@ -125,7 +125,7 @@ public class ApiDocsHandler implements HttpHandler {
       | `fetchRatings` | 2 - scrape | – | fetch the ratings from the configured rating sources |
       | `setWatched` | 2 - scrape | `watched`: `true` (default) / `false`, `playcount`: play count to set (default: `1` when watched, else `0`) | set the watched state of the episodes |
       | `downloadTrailer` | 3 - download | `onlyMissing`: `true` (default) / `false` | download trailers |
-      | `downloadSubtitle` | 3 - download | `language`: subtitle language, `onlyMissing`: `true` (default) / `false` | search and download subtitles |
+      | `downloadSubtitle` | 3 - download | `language`: subtitle language, `onlyMissing`: `true` (default) / `false`, `forceBestMatch`: `true` / `false` (default: the subtitle force best match setting) | search and download subtitles - with `forceBestMatch` the best matching subtitle is downloaded even without a hash match |
       | `downloadMissingArtwork` | 3 - download | `scraper`: comma separated list of artwork scraper ids | download missing artwork |
       | `downloadTheme` | 3 - download | `onlyMissing`: `true` (default) / `false` | download TV show theme files |
       | `rename` | 4 - rename | `profile`: name of the renamer profile to use | rename and move the files of the shows/episodes |

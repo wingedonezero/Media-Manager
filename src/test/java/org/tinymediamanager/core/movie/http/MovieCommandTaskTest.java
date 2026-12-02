@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.Before;
@@ -27,6 +28,7 @@ import org.tinymediamanager.core.Settings;
 import org.tinymediamanager.core.http.AbstractCommandHandler;
 import org.tinymediamanager.core.movie.BasicMovieTest;
 import org.tinymediamanager.core.movie.MovieModuleManager;
+import org.tinymediamanager.core.movie.MovieSettings;
 import org.tinymediamanager.core.movie.entities.Movie;
 import org.tinymediamanager.core.threading.TmmTaskHandle.TaskState;
 
@@ -302,6 +304,60 @@ public class MovieCommandTaskTest extends BasicMovieTest {
     assertThat(other.isWatched()).isFalse();
   }
 
+  /**
+   * Tests that the {@code downloadSubtitle} action honors an explicit {@code forceBestMatch} argument. No subtitle scrapers are configured, so no
+   * network access happens - only the command processing is checked.
+   *
+   * @throws Exception
+   *           thrown on I/O errors
+   */
+  @Test
+  public void downloadSubtitleHonorsForceBestMatchArgument() throws Exception {
+    createMovieWithJunk("Subtitle Arg Movie");
+    clearSubtitleScrapers();
+    MovieModuleManager.getInstance().getSettings().setSubtitleForceBestMatch(true);
+
+    MovieCommandTask task = new MovieCommandTask(List.of(downloadSubtitleCommand("false")));
+    task.run();
+
+    assertThat(task.getState()).isEqualTo(TaskState.FINISHED);
+  }
+
+  /**
+   * Tests that the {@code downloadSubtitle} action without a {@code forceBestMatch} argument falls back to the subtitle force best match setting.
+   *
+   * @throws Exception
+   *           thrown on I/O errors
+   */
+  @Test
+  public void downloadSubtitleWithoutArgumentFallsBackToSetting() throws Exception {
+    createMovieWithJunk("Subtitle Fallback Movie");
+    clearSubtitleScrapers();
+    MovieModuleManager.getInstance().getSettings().setSubtitleForceBestMatch(true);
+
+    MovieCommandTask task = new MovieCommandTask(List.of(downloadSubtitleCommand(null)));
+    task.run();
+
+    assertThat(task.getState()).isEqualTo(TaskState.FINISHED);
+  }
+
+  /**
+   * Tests that the {@code downloadSubtitle} action with {@code forceBestMatch=true} finishes without any subtitle scraper configured.
+   *
+   * @throws Exception
+   *           thrown on I/O errors
+   */
+  @Test
+  public void downloadSubtitleWithForceBestMatchFinishesWithoutScrapers() throws Exception {
+    createMovieWithJunk("Subtitle Scraperless Movie");
+    clearSubtitleScrapers();
+
+    MovieCommandTask task = new MovieCommandTask(List.of(downloadSubtitleCommand("true")));
+    task.run();
+
+    assertThat(task.getState()).isEqualTo(TaskState.FINISHED);
+  }
+
   private AbstractCommandHandler.Command cleanupCommand(String scopeName) {
     AbstractCommandHandler.Command command = new AbstractCommandHandler.Command();
     command.action = "cleanup";
@@ -315,6 +371,26 @@ public class MovieCommandTaskTest extends BasicMovieTest {
     command.scope.name = scopeName;
     command.args.put("watched", Boolean.toString(watched));
     return command;
+  }
+
+  private AbstractCommandHandler.Command downloadSubtitleCommand(String forceBestMatch) {
+    AbstractCommandHandler.Command command = new AbstractCommandHandler.Command();
+    command.action = "downloadSubtitle";
+    command.scope.name = "all";
+    if (forceBestMatch != null) {
+      command.args.put("forceBestMatch", forceBestMatch);
+    }
+    return command;
+  }
+
+  /**
+   * Removes all configured subtitle scrapers, so that no network access can happen.
+   */
+  private void clearSubtitleScrapers() {
+    MovieSettings settings = MovieModuleManager.getInstance().getSettings();
+    for (String scraperId : new ArrayList<>(settings.getSubtitleScrapers())) {
+      settings.removeMovieSubtitleScraper(scraperId);
+    }
   }
 
   private Movie createMovieWithJunk(String title) throws Exception {

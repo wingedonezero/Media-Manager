@@ -1629,10 +1629,20 @@ public class MovieNfoParser {
    */
   private Void parseEdition() {
     supportedElements.add("edition");
+    // Kodi edition tags
+    supportedElements.add("videoassettitle");
+    supportedElements.add("hasvideoversions");
 
     Element element = getSingleElement(root, "edition");
     if (element != null && StringUtils.isNotBlank(element.ownText())) {
       edition = MovieEdition.getMovieEditionStrict(element.ownText());
+    }
+
+    if (edition == MovieEdition.NONE) {
+      element = getSingleElement(root, "videoassettitle");
+      if (element != null && StringUtils.isNotBlank(element.ownText())) {
+        edition = MovieEdition.getMovieEdition(element.ownText());
+      }
     }
 
     return null;

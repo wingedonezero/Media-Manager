@@ -91,78 +91,78 @@ import com.github.stephenc.javaisotools.loopfs.udf.UDFFileSystem;
  * @author Manuel Laggner
  */
 public class MediaFileHelper {
-  private static final Logger      LOGGER             = LoggerFactory.getLogger(MediaFileHelper.class);
+  private static final Logger       LOGGER             = LoggerFactory.getLogger(MediaFileHelper.class);
 
-  public static final List<String> TRAILER_FOLDERS    = List.of("trailer", "trailers");
+  public static final List<String>  TRAILER_FOLDERS    = List.of("trailer", "trailers");
   // lower case
-  public static final List<String> EXTRA_FOLDERS      = List.of("extra", "extras", "behind the scenes", "behindthescenes", "deleted scenes",
+  public static final List<String>  EXTRA_FOLDERS      = List.of("extra", "extras", "behind the scenes", "behindthescenes", "deleted scenes",
       "deletedscenes", "deleted", "featurette", "featurettes", "interview", "interviews", "scene", "scenes", "short", "shorts", "other", "others",
       "bloopers", "trickplay");
   // for structure detection
-  public static final List<String> BLURAY_FOLDERS     = List.of("BDMV", "PLAYLIST", "CLIPINF", "STREAM");
-  public static final Pattern      BIF_PATTERN        = Pattern.compile("(-\\d+-\\d+)\\.bif$", Pattern.CASE_INSENSITIVE);                         // xxx-320-10.bif
+  public static final List<String>  BLURAY_FOLDERS     = List.of("BDMV", "PLAYLIST", "CLIPINF", "STREAM");
+  public static final Pattern       BIF_PATTERN        = Pattern.compile("(-\\d+-\\d+)\\.bif$", Pattern.CASE_INSENSITIVE);                        // xxx-320-10.bif
   // well known markers for subtitles for the hearing impaired in stream titles (similar to mkvtoolnix)
-  private static final Pattern     SDH_TITLE_PATTERN  = Pattern.compile("(?i)\\b(sdh|cc|hearing[-\\s]?impaired)\\b");
+  private static final Pattern      SDH_TITLE_PATTERN  = Pattern.compile("(?i)\\b(sdh|cc|hearing[-\\s]?impaired)\\b");
 
   // ScenePass sidecar suffixes, longest first
   private static final List<String> SCENEPASS_SUFFIXES = List.of(".sp.hash.json", ".sp.json");
 
-  public static final List<String> SUPPORTED_ARTWORK_FILETYPES;
-  public static final List<String> DEFAULT_VIDEO_FILETYPES;
-  public static final List<String> DEFAULT_AUDIO_FILETYPES;
-  public static final List<String> DEFAULT_SUBTITLE_FILETYPES;
-  public static final List<String> BINARY_FILETYPES;
+  public static final List<String>  SUPPORTED_ARTWORK_FILETYPES;
+  public static final List<String>  DEFAULT_VIDEO_FILETYPES;
+  public static final List<String>  DEFAULT_AUDIO_FILETYPES;
+  public static final List<String>  DEFAULT_SUBTITLE_FILETYPES;
+  public static final List<String>  BINARY_FILETYPES;
 
-  public static final Pattern      MOVIESET_ARTWORK_PATTERN;
-  public static final Pattern      POSTER_PATTERN;
-  public static final Pattern      FANART_PATTERN;
-  public static final Pattern      EXTRAFANART_PATTERN;
-  public static final Pattern      BANNER_PATTERN;
-  public static final Pattern      THUMB_PATTERN;
-  public static final Pattern      SEASON_POSTER_PATTERN;
-  public static final Pattern      SEASON_FANART_PATTERN;
-  public static final Pattern      SEASON_BANNER_PATTERN;
-  public static final Pattern      SEASON_THUMB_PATTERN;
-  public static final Pattern      CLEARLOGO_PATTERN;
-  public static final Pattern      CHARACTERART_PATTERN;
-  public static final Pattern      DISCART_PATTERN;
-  public static final Pattern      CLEARART_PATTERN;
-  public static final Pattern      KEYART_PATTERN;
-  public static final Pattern      SQUAREART_PATTERN;
+  public static final Pattern       MOVIESET_ARTWORK_PATTERN;
+  public static final Pattern       POSTER_PATTERN;
+  public static final Pattern       FANART_PATTERN;
+  public static final Pattern       EXTRAFANART_PATTERN;
+  public static final Pattern       BANNER_PATTERN;
+  public static final Pattern       THUMB_PATTERN;
+  public static final Pattern       SEASON_POSTER_PATTERN;
+  public static final Pattern       SEASON_FANART_PATTERN;
+  public static final Pattern       SEASON_BANNER_PATTERN;
+  public static final Pattern       SEASON_THUMB_PATTERN;
+  public static final Pattern       CLEARLOGO_PATTERN;
+  public static final Pattern       CHARACTERART_PATTERN;
+  public static final Pattern       DISCART_PATTERN;
+  public static final Pattern       CLEARART_PATTERN;
+  public static final Pattern       KEYART_PATTERN;
+  public static final Pattern       SQUAREART_PATTERN;
 
-  public static final String       VIDEO_FORMAT_96P   = "96p";
-  public static final String       VIDEO_FORMAT_120P  = "120p";
-  public static final String       VIDEO_FORMAT_144P  = "144p";
-  public static final String       VIDEO_FORMAT_240P  = "240p";
-  public static final String       VIDEO_FORMAT_288P  = "288p";
-  public static final String       VIDEO_FORMAT_360P  = "360p";
-  public static final String       VIDEO_FORMAT_480P  = "480p";
-  public static final String       VIDEO_FORMAT_540P  = "540p";
-  public static final String       VIDEO_FORMAT_576P  = "576p";
-  public static final String       VIDEO_FORMAT_720P  = "720p";
-  public static final String       VIDEO_FORMAT_1080P = "1080p";
-  public static final String       VIDEO_FORMAT_1440P = "1440p";
-  public static final String       VIDEO_FORMAT_2160P = "2160p";
-  public static final String       VIDEO_FORMAT_4320P = "4320p";
+  public static final String        VIDEO_FORMAT_96P   = "96p";
+  public static final String        VIDEO_FORMAT_120P  = "120p";
+  public static final String        VIDEO_FORMAT_144P  = "144p";
+  public static final String        VIDEO_FORMAT_240P  = "240p";
+  public static final String        VIDEO_FORMAT_288P  = "288p";
+  public static final String        VIDEO_FORMAT_360P  = "360p";
+  public static final String        VIDEO_FORMAT_480P  = "480p";
+  public static final String        VIDEO_FORMAT_540P  = "540p";
+  public static final String        VIDEO_FORMAT_576P  = "576p";
+  public static final String        VIDEO_FORMAT_720P  = "720p";
+  public static final String        VIDEO_FORMAT_1080P = "1080p";
+  public static final String        VIDEO_FORMAT_1440P = "1440p";
+  public static final String        VIDEO_FORMAT_2160P = "2160p";
+  public static final String        VIDEO_FORMAT_4320P = "4320p";
 
   // meta formats
-  public static final String       VIDEO_FORMAT_LD    = "LD";
-  public static final String       VIDEO_FORMAT_SD    = "SD";
-  public static final String       VIDEO_FORMAT_HD    = "HD";
-  public static final String       VIDEO_FORMAT_UHD   = "UHD";
+  public static final String        VIDEO_FORMAT_LD    = "LD";
+  public static final String        VIDEO_FORMAT_SD    = "SD";
+  public static final String        VIDEO_FORMAT_HD    = "HD";
+  public static final String        VIDEO_FORMAT_UHD   = "UHD";
 
   // 3D / side-by-side / top-and-bottom / H=half - MVC=Multiview Video Coding-http://wiki.xbmc.org/index.php?title=3D#Video_filenames_flags
-  public static final String       VIDEO_3D           = "3D";
-  public static final String       VIDEO_3D_SBS       = "3D SBS";
-  public static final String       VIDEO_3D_TAB       = "3D TAB";
-  public static final String       VIDEO_3D_HSBS      = "3D HSBS";
-  public static final String       VIDEO_3D_HTAB      = "3D HTAB";
-  public static final String       VIDEO_3D_MVC       = "3D MVC";
+  public static final String        VIDEO_3D           = "3D";
+  public static final String        VIDEO_3D_SBS       = "3D SBS";
+  public static final String        VIDEO_3D_TAB       = "3D TAB";
+  public static final String        VIDEO_3D_HSBS      = "3D HSBS";
+  public static final String        VIDEO_3D_HTAB      = "3D HTAB";
+  public static final String        VIDEO_3D_MVC       = "3D MVC";
 
   // disc folders
-  public static final String       VIDEO_TS           = "VIDEO_TS";
-  public static final String       BDMV               = "BDMV";
-  public static final String       HVDVD_TS           = "HVDVD_TS";
+  public static final String        VIDEO_TS           = "VIDEO_TS";
+  public static final String        BDMV               = "BDMV";
+  public static final String        HVDVD_TS           = "HVDVD_TS";
 
   static {
     SUPPORTED_ARTWORK_FILETYPES = List.of("jpg", "jpeg", "png", "tbn", "gif", "bmp", "webp");
@@ -763,7 +763,8 @@ public class MediaFileHelper {
     }
     else if (w <= blur(3996) && h <= blur(2160)) { // DCI 4K (flat cropped)
       return VIDEO_FORMAT_2160P;
-    } else if (w <= blur(4096) && h <= blur(2880)) { // 4K 4:3 (3840x2880)
+    }
+    else if (w <= blur(4096) && h <= blur(2880)) { // 4K 4:3 (3840x2880)
       return VIDEO_FORMAT_2160P;
     }
 

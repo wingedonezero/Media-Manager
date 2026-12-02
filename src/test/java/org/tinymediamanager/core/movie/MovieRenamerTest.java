@@ -1,5 +1,16 @@
 package org.tinymediamanager.core.movie;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 import org.junit.Test;
 import org.tinymediamanager.core.Constants;
 import org.tinymediamanager.core.MediaFileHelper;
@@ -10,6 +21,7 @@ import org.tinymediamanager.core.TmmModuleManager;
 import org.tinymediamanager.core.entities.MediaFile;
 import org.tinymediamanager.core.entities.MediaFileAudioStream;
 import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.filenaming.MovieExtraFanartNaming;
 import org.tinymediamanager.core.movie.filenaming.MoviePosterNaming;
 import org.tinymediamanager.core.movie.renamer.MovieRenamePreflight;
 import org.tinymediamanager.core.movie.renamer.MovieRenameTarget;
@@ -17,16 +29,6 @@ import org.tinymediamanager.core.movie.renamer.MovieRenamer;
 import org.tinymediamanager.core.movie.renamer.MovieRenamerPreview;
 import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.tasks.MovieUpdateDatasourceTask;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 public class MovieRenamerTest extends BasicMovieTest {
 
@@ -378,6 +380,225 @@ public class MovieRenamerTest extends BasicMovieTest {
     finally {
       finishTest();
     }
+  }
+
+  /**
+   * renaming a movie must keep ALL extrafanarts and extrathumbs, not only the newest one.
+   */
+  @Test
+  public void testRenameKeepsAllExtrafanartAndExtrathumbs() throws Exception {
+    try {
+      initTest();
+      initSimpleRenamerProfile();
+
+      Movie movie = getRenameTestMovie();
+      Path image = movie.getPathNIO().resolve("singlefile-poster.png");
+      for (int i = 1; i <= 3; i++) {
+        addArtworkFile(movie, movie.getPathNIO().resolve("singlefile-fanart" + i + ".png"), image, MediaFileType.EXTRAFANART);
+        addArtworkFile(movie, movie.getPathNIO().resolve("extrathumbs/thumb" + i + ".png"), image, MediaFileType.EXTRATHUMB);
+      }
+
+      // the renamer preview/preflight must plan all of them, too
+      MovieRenamePreflight.RenamePlan plan = MovieRenamePreflight.plan(movie,
+          MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile(), null);
+      assertThat(plan.problems()).isEmpty();
+      assertThat(plan.files()).filteredOn(file -> file.type() == MediaFileType.EXTRAFANART).hasSize(3);
+      assertThat(plan.files()).filteredOn(file -> file.type() == MediaFileType.EXTRATHUMB).hasSize(3);
+
+      MovieRenamer.renameMovie(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile());
+
+      Path newMoviePath = getRenameTestDatasource().resolve("Aladdin (1992)");
+      assertThat(movie.getPathNIO()).isEqualTo(newMoviePath);
+      for (int i = 1; i <= 3; i++) {
+        assertThat(newMoviePath.resolve("Aladdin (1992)-fanart" + i + ".png")).exists();
+        assertThat(newMoviePath.resolve("extrathumbs/thumb" + i + ".png")).exists();
+      }
+      assertThat(movie.getMediaFiles(MediaFileType.EXTRAFANART)).hasSize(3);
+      assertThat(movie.getMediaFiles(MediaFileType.EXTRATHUMB)).hasSize(3);
+    }
+    finally {
+      finishTest();
+    }
+  }
+
+  /**
+   * If multiple extrafanart naming schemes are in use, the scheme with the most artwork must be used.
+   */
+  @Test
+  public void testExtrafanartSchemeWithMostFilesWins() throws Exception {
+    try {
+      initTest();
+      initSimpleRenamerProfile();
+
+      Movie movie = getRenameTestMovie();
+      Path image = movie.getPathNIO().resolve("singlefile-poster.png");
+      for (int i = 1; i <= 3; i++) {
+        addArtworkFile(movie, movie.getPathNIO().resolve("singlefile-fanart" + i + ".png"), image, MediaFileType.EXTRAFANART).setFiledate(1_000);
+      }
+      for (int i = 1; i <= 2; i++) {
+        addArtworkFile(movie, movie.getPathNIO().resolve("singlefile.fanart" + i + ".png"), image, MediaFileType.EXTRAFANART).setFiledate(2_000);
+      }
+
+      MovieRenamer.renameMovie(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile());
+
+      Path newMoviePath = getRenameTestDatasource().resolve("Aladdin (1992)");
+      for (int i = 1; i <= 3; i++) {
+        assertThat(newMoviePath.resolve("Aladdin (1992)-fanart" + i + ".png")).exists();
+      }
+      for (int i = 1; i <= 2; i++) {
+        assertThat(newMoviePath.resolve("Aladdin (1992).fanart" + i + ".png")).doesNotExist();
+      }
+      assertThat(movie.getMediaFiles(MediaFileType.EXTRAFANART)).hasSize(3);
+    }
+    finally {
+      finishTest();
+    }
+  }
+
+  /**
+   * If multiple extrafanart naming schemes contain the same amount of artwork, the configured scheme must win.
+   */
+  @Test
+  public void testExtrafanartTieUsesConfiguredScheme() throws Exception {
+    try {
+      initTest();
+      initSimpleRenamerProfile();
+
+      Movie movie = getRenameTestMovie();
+      Path image = movie.getPathNIO().resolve("singlefile-poster.png");
+      // configured scheme (FILENAME_EXTRAFANART) - older files
+      for (int i = 1; i <= 2; i++) {
+        addArtworkFile(movie, movie.getPathNIO().resolve("singlefile-fanart" + i + ".png"), image, MediaFileType.EXTRAFANART).setFiledate(1_000);
+      }
+      // other scheme - newer files
+      for (int i = 1; i <= 2; i++) {
+        addArtworkFile(movie, movie.getPathNIO().resolve("singlefile.fanart" + i + ".png"), image, MediaFileType.EXTRAFANART).setFiledate(2_000);
+      }
+
+      MovieRenamer.renameMovie(movie, MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile());
+
+      Path newMoviePath = getRenameTestDatasource().resolve("Aladdin (1992)");
+      for (int i = 1; i <= 2; i++) {
+        assertThat(newMoviePath.resolve("Aladdin (1992)-fanart" + i + ".png")).exists();
+        assertThat(newMoviePath.resolve("Aladdin (1992).fanart" + i + ".png")).doesNotExist();
+      }
+      assertThat(movie.getMediaFiles(MediaFileType.EXTRAFANART)).hasSize(2);
+    }
+    finally {
+      finishTest();
+    }
+  }
+
+  /**
+   * If multiple single valued artworks exist, the one matching the configured naming must be preferred - even if another one is newer.
+   */
+  @Test
+  public void testSingleArtworkPrefersConfiguredNaming() throws Exception {
+    try {
+      initTest();
+
+      Movie movie = getRenameTestMovie();
+      MediaFile poster = movie.getMediaFiles(MediaFileType.POSTER).get(0);
+      assertThat(poster.getFilename()).isEqualTo("singlefile-poster.png");
+
+      MediaFile folderPoster = addArtworkFile(movie, movie.getPathNIO().resolve("folder.png"), poster.getFileAsPath(), MediaFileType.POSTER);
+      folderPoster.setFiledate(poster.getFiledate() + 10_000);
+
+      List<MediaFile> posterSources = getMediaFilesToRename(movie, MediaFileType.POSTER);
+      assertThat(posterSources).hasSize(1);
+      assertThat(posterSources.get(0).getFilename()).isEqualTo("singlefile-poster.png");
+    }
+    finally {
+      finishTest();
+    }
+  }
+
+  /**
+   * If no single valued artwork matches the configured naming, the newest one must be taken.
+   */
+  @Test
+  public void testSingleArtworkFallsBackToNewest() throws Exception {
+    try {
+      initTest();
+
+      MovieSettings settings = MovieModuleManager.getInstance().getSettings();
+      settings.clearPosterFilenames();
+      settings.addPosterFilename(MoviePosterNaming.POSTER);
+
+      Movie movie = getRenameTestMovie();
+      MediaFile poster = movie.getMediaFiles(MediaFileType.POSTER).get(0);
+
+      MediaFile folderPoster = addArtworkFile(movie, movie.getPathNIO().resolve("folder.png"), poster.getFileAsPath(), MediaFileType.POSTER);
+      folderPoster.setFiledate(poster.getFiledate() + 10_000);
+
+      List<MediaFile> posterSources = getMediaFilesToRename(movie, MediaFileType.POSTER);
+      assertThat(posterSources).hasSize(1);
+      assertThat(posterSources.get(0).getFilename()).isEqualTo("folder.png");
+    }
+    finally {
+      finishTest();
+    }
+  }
+
+  /**
+   * Extrafanarts stored in the dedicated extrafanart folder must all be renamed into that folder.
+   */
+  @Test
+  public void testFolderExtrafanartRenamed() throws Exception {
+    try {
+      initTest();
+      initSimpleRenamerProfile();
+
+      MovieSettings settings = MovieModuleManager.getInstance().getSettings();
+      settings.clearExtraFanartFilenames();
+      settings.addExtraFanartFilename(MovieExtraFanartNaming.FOLDER_EXTRAFANART);
+
+      Movie movie = getRenameTestMovie();
+      Path image = movie.getPathNIO().resolve("singlefile-poster.png");
+      for (int i = 1; i <= 3; i++) {
+        addArtworkFile(movie, movie.getPathNIO().resolve("extrafanart/fanart" + i + ".png"), image, MediaFileType.EXTRAFANART);
+      }
+
+      MovieRenamer.renameMovie(movie, settings.getDefaultRenamerProfile());
+
+      Path newMoviePath = getRenameTestDatasource().resolve("Aladdin (1992)");
+      for (int i = 1; i <= 3; i++) {
+        assertThat(newMoviePath.resolve("extrafanart/fanart" + i + ".png")).exists();
+      }
+      assertThat(movie.getMediaFiles(MediaFileType.EXTRAFANART)).hasSize(3);
+    }
+    finally {
+      finishTest();
+    }
+  }
+
+  private void initSimpleRenamerProfile() {
+    MovieRenamerProfile profile = MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile();
+    profile.setRenamerPathname("${titleSortable} (${year})");
+    profile.setRenamerFilename("${title} (${year})");
+  }
+
+  private Path getRenameTestDatasource() {
+    return Paths.get(MovieModuleManager.getInstance().getSettings().getMovieDataSource().get(0));
+  }
+
+  private Movie getRenameTestMovie() {
+    Movie movie = getMovieByMainVideo(MovieList.getInstance(), getRenameTestDatasource(), "Single", "singlefile.avi");
+    assertThat(movie).isNotNull();
+    return movie;
+  }
+
+  private MediaFile addArtworkFile(Movie movie, Path path, Path sourceImage, MediaFileType type) throws Exception {
+    Files.createDirectories(path.getParent());
+    Files.copy(sourceImage, path, StandardCopyOption.REPLACE_EXISTING);
+    MediaFile mediaFile = new MediaFile(path, type);
+    mediaFile.setFiledate(Files.getLastModifiedTime(path).toMillis());
+    movie.addToMediaFiles(mediaFile);
+    return mediaFile;
+  }
+
+  private List<MediaFile> getMediaFilesToRename(Movie movie, MediaFileType type) {
+    return MovieRenamer.getMediaFilesToRename(movie).stream().filter(mediaFile -> mediaFile.getType() == type).toList();
   }
 
   private void checkExample(UdsMiRenamerExample example) {

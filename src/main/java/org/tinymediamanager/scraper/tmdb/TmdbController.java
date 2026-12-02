@@ -19,9 +19,10 @@ package org.tinymediamanager.scraper.tmdb;
 import static org.tinymediamanager.scraper.tmdb.enumerations.MediaType.PERSON;
 import static org.tinymediamanager.scraper.tmdb.enumerations.MediaType.TV;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import org.tinymediamanager.scraper.http.TmmHttpClient;
@@ -45,6 +46,7 @@ import org.tinymediamanager.scraper.tmdb.services.TvEpisodeGroupsService;
 import org.tinymediamanager.scraper.tmdb.services.TvEpisodesService;
 import org.tinymediamanager.scraper.tmdb.services.TvSeasonsService;
 import org.tinymediamanager.scraper.tmdb.services.TvService;
+import org.tinymediamanager.scraper.util.DateUtils;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonDeserializer;
@@ -63,9 +65,9 @@ class TmdbController {
   public static final String                  API_VERSION        = "3";
   public static final String                  PARAM_API_KEY      = "api_key";
   private static final String                 TMDB_DATE_PATTERN  = "yyyy-MM-dd";
+  private static final DateTimeFormatter DATE_FORMATTER     = DateTimeFormatter.ofPattern(TMDB_DATE_PATTERN, Locale.ENGLISH);
 
   private final String                        apiUrl;
-  private final ThreadLocal<SimpleDateFormat> dateFormat         = ThreadLocal.withInitial(() -> new SimpleDateFormat(TMDB_DATE_PATTERN));
   private final String                        apiKey;
   private final boolean                       alternateServer;
 
@@ -189,9 +191,9 @@ class TmdbController {
 
     builder.registerTypeAdapter(Date.class, (JsonDeserializer<Date>) (json, typeOfT, context) -> {
       try {
-        return dateFormat.get().parse(json.getAsString());
+        return DateUtils.toDate(LocalDate.parse(json.getAsString(), DATE_FORMATTER));
       }
-      catch (ParseException e) {
+      catch (Exception e) {
         // return null instead of failing (like default parser would)
         return null;
       }
