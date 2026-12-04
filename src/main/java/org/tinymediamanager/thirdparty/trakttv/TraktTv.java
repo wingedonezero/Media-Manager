@@ -23,6 +23,7 @@ import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.tinymediamanager.ReleaseInfo;
 import org.tinymediamanager.core.MediaFileHelper;
 import org.tinymediamanager.core.Message;
 import org.tinymediamanager.core.MessageManager;
@@ -103,6 +104,8 @@ public class TraktTv implements TmmFeature {
             return builder.build();
           }
         };
+        // trakt requires an application specific user agent
+        api.userAgent("tinyMediaManager/" + ReleaseInfo.getVersion());
       }
       catch (Exception e) {
         LOGGER.debug("could not initialize the Trakt.tv API - '{}'", e.getMessage());
@@ -345,7 +348,7 @@ public class TraktTv implements TmmFeature {
       for (TraktList list : lists) {
         System.out.println(list.name);
 
-        List<ListEntry> details = executeCall(api.users().listItems(UserSlug.ME, Integer.toString(list.ids.trakt), Extended.METADATA));
+        List<ListEntry> details = executeCall(api.users().listItems(UserSlug.ME, String.valueOf(list.ids.trakt), Extended.METADATA));
         for (ListEntry detail : details) {
           System.out.println(detail.id);
         }
