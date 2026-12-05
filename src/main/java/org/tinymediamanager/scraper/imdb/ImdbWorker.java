@@ -34,6 +34,7 @@ import org.jsoup.nodes.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tinymediamanager.Globals;
+import org.tinymediamanager.core.TmmStore;
 import org.tinymediamanager.scraper.exceptions.HttpException;
 import org.tinymediamanager.scraper.http.BrowserUrl;
 import org.tinymediamanager.scraper.http.CookieFileParser;
@@ -42,9 +43,12 @@ import org.tinymediamanager.scraper.http.Url;
 import org.tinymediamanager.scraper.util.UrlUtil;
 
 class ImdbWorker implements Callable<Document> {
-  private static final Logger LOGGER    = LoggerFactory.getLogger(ImdbWorker.class);
-  private static String       cookie    = "";
-  private static String       userAgent = "";
+  private static final Logger    LOGGER             = LoggerFactory.getLogger(ImdbWorker.class);
+  private static final String    COOKIE_FILE        = "imdb-cookies.txt";
+  private static final String    BROWSER_COOKIE_KEY = "imdb.browser_cookies.secret";
+  // last-writer-wins is fine here - every writer stores a freshly harvested token
+  private static volatile String cookie             = "";
+  private static volatile String userAgent          = "";
 
   protected final String      pageUrl;
   protected final String      language;
@@ -69,7 +73,13 @@ class ImdbWorker implements Callable<Document> {
       String urlWithHeader = this.pageUrl + "|Accept-Language=" + getAcceptLanguage(language, country);
       url = new InMemoryCachedUrl(urlWithHeader);
 
-      Path cookieFile = Paths.get(Globals.DATA_FOLDER, "imdb-cookies.txt");
+      // prefer the cookies harvested from the last successful browser session - those are the freshest ones.
+      // a manually provided cookie file (e.g. exported from a real browser) is only used if nothing has been harvested yet
+      if (StringUtils.isBlank(cookie)) {
+        cookie = readBrowserCookieCache();
+      }
+
+      Path cookieFile = Paths.get(Globals.DATA_FOLDER, COOKIE_FILE);
       if (StringUtils.isBlank(cookie) && Files.exists(cookieFile)) {
         String token = CookieFileParser.parseCookieValue(cookieFile, decode("YXdzLXdhZi10b2tlbg==")).orElse("");
         if (StringUtils.isNotBlank(token)) {
@@ -97,12 +107,17 @@ class ImdbWorker implements Callable<Document> {
         try {
           // re-try with a browser based engine
           BrowserUrl browserUrl = new BrowserUrl(this.pageUrl);
+          if (StringUtils.isNotBlank(cookie)) {
+            // seed a known bot protection token into the browser session to avoid a re-challenge
+            browserUrl.addHeader("Cookie", cookie);
+          }
           doc = fetchDocument(browserUrl);
 
           // worked - remember cookie
           String extractedCookie = browserUrl.getHeader("Cookie");
-          if (StringUtils.isNotBlank(extractedCookie)) {
+          if (StringUtils.isNotBlank(extractedCookie) && !extractedCookie.equals(cookie)) {
             cookie = extractedCookie;
+            writeBrowserCookieCache(extractedCookie);
           }
 
           // also remember the user agent used
@@ -134,6 +149,41 @@ class ImdbWorker implements Callable<Document> {
         throw new HttpException(202, "Request blocked by IMDb");
       }
       return Jsoup.parse(is, "UTF-8", "");
+    }
+  }
+
+  /**
+   * Reads the cookies which were harvested from a previous browser session.<br>
+   * This avoids a new bot protection challenge after every restart.
+   *
+   * @return the cached cookie header or an empty string
+   */
+  private static String readBrowserCookieCache() {
+    try {
+      String cachedCookie = TmmStore.getInstance().get(BROWSER_COOKIE_KEY);
+      if (StringUtils.isNotBlank(cachedCookie)) {
+        LOGGER.debug("loaded the cached imdb browser cookies");
+        return cachedCookie.trim();
+      }
+    }
+    catch (Exception e) {
+      LOGGER.debug("could not read the cached imdb browser cookies - {}", e.getMessage());
+    }
+    return "";
+  }
+
+  /**
+   * Caches the cookies harvested from the browser session for the next start.
+   *
+   * @param cookieHeader
+   *          the cookie header to cache
+   */
+  private static void writeBrowserCookieCache(String cookieHeader) {
+    try {
+      TmmStore.getInstance().put(BROWSER_COOKIE_KEY, cookieHeader);
+    }
+    catch (Exception e) {
+      LOGGER.debug("could not cache the imdb browser cookies - {}", e.getMessage());
     }
   }
 
