@@ -17,6 +17,8 @@ package org.tinymediamanager.scraper.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.InputStream;
+
 import org.junit.Test;
 import org.tinymediamanager.core.BasicITest;
 import org.tinymediamanager.scraper.util.UrlUtil;
@@ -41,5 +43,21 @@ public class ITBrowserUrlTest extends BasicITest {
 
     assertThat(html).isNotEmpty();
     assertThat(html.toLowerCase()).contains("example");
+  }
+
+  /**
+   * Verifies that the browser engine uses exactly the user agent which is generated for the http client.
+   *
+   * @throws Exception
+   *           if browser navigation fails
+   */
+  @Test
+  public void testBrowserUsesHttpClientUserAgent() throws Exception {
+    BrowserUrl browserUrl = new BrowserUrl("https://example.com");
+    try (InputStream is = browserUrl.getInputStream()) {
+      assertThat(is).isNotNull();
+    }
+
+    assertThat(browserUrl.getUsedUserAgent()).isEqualTo(UrlUtil.generateUA());
   }
 }

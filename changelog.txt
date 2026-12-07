@@ -19,7 +19,10 @@ x [UI] fixed updating the season number in the TV show bulk editor when changing
 x [Performance] speed up renaming by re-creating image cache in a separate thread
 x [Mediainfo] parse media files in bounded chunks to avoid hangs on problematic files #3394
 x [Scraper] fixed scraping of the Rotten Tomatoes Audience Score from MDBList
+x [Scraper] fixed fetching data and artwork from IMDb
 x [Template] updated the templates: ModernMovies, ModernCollections and ModernTVShows - thx @Johnnydement
+x [Trakt.tv] moved the Trakt.tv sign-in to Trakt's new authentication service as required by Trakt from February 2027
+  If your existing connection stops working, please connect to Trakt.tv once again in the settings; if you use a firewall or proxy, please allow access to auth.trakt.tv
 
 
 Version 5.3.5
