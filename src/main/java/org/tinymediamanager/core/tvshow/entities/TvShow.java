@@ -1310,9 +1310,9 @@ public class TvShow extends MediaEntity implements IMediaInformation {
     }
 
     if (config.contains(TvShowScraperMetadataConfig.CERTIFICATION)
-        && (overwriteExistingItems || getCertification() == null || getCertification() == MediaCertification.UNKNOWN)) {
+        && (overwriteExistingItems || getCertification() == MediaCertification.UNKNOWN)) {
       if (force && metadata.getCertifications().isEmpty()) {
-        setCertification(null);
+        setCertification(MediaCertification.UNKNOWN);
       }
       else if (!metadata.getCertifications().isEmpty()) {
         if (metadata.getCertifications().size() > 1) {
@@ -1940,6 +1940,9 @@ public class TvShow extends MediaEntity implements IMediaInformation {
    *          the new certifications
    */
   public void setCertification(MediaCertification newValue) {
+    if (newValue == null) {
+      newValue = MediaCertification.UNKNOWN;
+    }
     this.certification = newValue;
     firePropertyChange(CERTIFICATION, null, newValue);
   }
