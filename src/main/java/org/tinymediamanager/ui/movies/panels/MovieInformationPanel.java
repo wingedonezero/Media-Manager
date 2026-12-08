@@ -197,7 +197,7 @@ public class MovieInformationPanel extends InformationPanel {
     lblOriginalTitle.setText(movie.getOriginalTitle());
     lblYear.setText(getIntegerAsStringWoZero(movie.getYear()));
     lblReleaseDate.setText(movie.getReleaseDateAsString());
-    lblCertification.setText(movie.getCertification().getLocalizedName());
+    lblCertification.setText(movie.getCertification() != null ? movie.getCertification().getLocalizedName() : "");
     lblRunningTime.setText(convertRuntime(movie.getRuntime()));
     taGenres.setText(movie.getGenresAsString());
     lblDirector.setText(movie.getDirectorsAsString());

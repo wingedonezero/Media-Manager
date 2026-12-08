@@ -137,76 +137,76 @@ import com.fasterxml.jackson.annotation.JsonSetter;
  * @author Manuel Laggner / Myron Boyle
  */
 public class Movie extends MediaEntity implements IMediaInformation {
-  private static final Logger                   LOGGER                     = LoggerFactory.getLogger(Movie.class);
-  private static final Comparator<MediaFile>    MEDIA_FILE_COMPARATOR      = new MovieMediaFileComparator();
+  private static final Logger                LOGGER                   = LoggerFactory.getLogger(Movie.class);
+  private static final Comparator<MediaFile> MEDIA_FILE_COMPARATOR    = new MovieMediaFileComparator();
 
   @JsonProperty
-  private String                                englishTitle               = "";
+  private String                             englishTitle             = "";
   @JsonProperty
-  private String                                sortTitle                  = "";
+  private String                             sortTitle                = "";
   @JsonProperty
-  private String                                tagline                    = "";
+  private String                             tagline                  = "";
   @JsonProperty
-  private int                                   runtime                    = 0;
+  private int                                runtime                  = 0;
   @JsonProperty
-  private boolean                               watched                    = false;
+  private boolean                            watched                  = false;
   @JsonProperty
-  private int                                   playcount                  = 0;
+  private int                                playcount                = 0;
   @JsonProperty
-  private Date                                  lastWatched                = null;
+  private Date                               lastWatched              = null;
   @JsonProperty
-  private boolean                               isDisc                     = false;
+  private boolean                            isDisc                   = false;
   @JsonProperty
-  private String                                spokenLanguages            = "";
+  private String                             spokenLanguages          = "";
   @JsonProperty
-  private String                                country                    = "";
+  private String                             country                  = "";
   @JsonProperty
   @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
-  private Date                                  releaseDate                = null;
+  private Date                               releaseDate              = null;
   @JsonProperty
-  private boolean                               multiMovieDir              = false;                               // we detected more movies in
-                                                                                                                  // same folder
+  private boolean                            multiMovieDir            = false;                               // we detected more movies in
+                                                                                                             // same folder
   @JsonProperty
-  private int                                   top250                     = 0;
+  private int                                top250                   = 0;
   @JsonProperty
-  private MediaSource                           mediaSource                = MediaSource.UNKNOWN;                 // DVD, Bluray, etc
+  private MediaSource                        mediaSource              = MediaSource.UNKNOWN;                 // DVD, Bluray, etc
   @JsonProperty
-  private boolean                               videoIn3D                  = false;
+  private boolean                            videoIn3D                = false;
   @JsonProperty
-  private MediaCertification                    certification              = MediaCertification.UNKNOWN;
+  private MediaCertification                 certification            = MediaCertification.UNKNOWN;
   @JsonProperty
-  private UUID                                  movieSetId;
+  private UUID                               movieSetId;
   @JsonProperty
-  private MovieEdition                          edition                    = MovieEdition.NONE;
+  private MovieEdition                       edition                  = MovieEdition.NONE;
   @JsonProperty
-  private boolean                               stacked                    = false;
+  private boolean                            stacked                  = false;
   @JsonProperty
-  private boolean                               offline                    = false;
+  private boolean                            offline                  = false;
 
   @JsonProperty
-  private final List<MediaGenres>               genres                     = new CopyOnWriteArrayList<>();
+  private final List<MediaGenres>            genres                   = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<String>                    extraThumbs                = new CopyOnWriteArrayList<>();
+  private final List<String>                 extraThumbs              = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<String>                    extraFanarts               = new CopyOnWriteArrayList<>();
+  private final List<String>                 extraFanarts             = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<Person>                    actors                     = new CopyOnWriteArrayList<>();
+  private final List<Person>                 actors                   = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<Person>                    crew                       = new CopyOnWriteArrayList<>();
+  private final List<Person>                 crew                     = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<MediaTrailer>              trailer                    = new CopyOnWriteArrayList<>();
+  private final List<MediaTrailer>           trailer                  = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<String>                    showlinks                  = new CopyOnWriteArrayList<>();
+  private final List<String>                 showlinks                = new CopyOnWriteArrayList<>();
 
-  private MovieSet                              movieSet;
-  private String                                titleSortable              = "";
-  private String                                originalTitleSortable      = "";
-  private String                                localizedSpokenLanguages   = "";
+  private MovieSet                           movieSet;
+  private String                             titleSortable            = "";
+  private String                             originalTitleSortable    = "";
+  private String                             localizedSpokenLanguages = "";
 
   /**
    * Cached mediainfo snaphot to avoid expensive recalculation.
    */
-  private MediaInfoSnapshot                     mediaInfoSnapshot          = null;
+  private MediaInfoSnapshot                  mediaInfoSnapshot        = null;
 
   /**
    * Instantiates a new movie. To initialize the propertychangesupport after loading
@@ -976,10 +976,9 @@ public class Movie extends MediaEntity implements IMediaInformation {
     }
 
     // certifications
-    if (config.contains(MovieScraperMetadataConfig.CERTIFICATION)
-        && (overwriteExistingItems || getCertification() == null || getCertification() == MediaCertification.UNKNOWN)) {
+    if (config.contains(MovieScraperMetadataConfig.CERTIFICATION) && (overwriteExistingItems || getCertification() == MediaCertification.UNKNOWN)) {
       if (force && metadata.getCertifications().isEmpty()) {
-        setCertification(null);
+        setCertification(MediaCertification.UNKNOWN);
       }
       else if (!metadata.getCertifications().isEmpty()) {
         if (metadata.getCertifications().size() > 1) {
@@ -1565,6 +1564,9 @@ public class Movie extends MediaEntity implements IMediaInformation {
    *          the new certifications
    */
   public void setCertification(MediaCertification newValue) {
+    if (newValue == null) {
+      newValue = MediaCertification.UNKNOWN;
+    }
     this.certification = newValue;
     firePropertyChange(CERTIFICATION, null, newValue);
   }

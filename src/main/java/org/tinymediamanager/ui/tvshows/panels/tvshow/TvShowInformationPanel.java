@@ -187,7 +187,7 @@ public class TvShowInformationPanel extends InformationPanel {
     lblOriginalTitle.setText(tvShow.getOriginalTitle());
     lblYear.setText(getIntegerAsStringWoZero(tvShow.getYear()));
     lblPremiered.setText(tvShow.getFirstAiredAsString());
-    lblCertification.setText(tvShow.getCertification().getLocalizedName());
+    lblCertification.setText(tvShow.getCertification() != null ? tvShow.getCertification().getLocalizedName() : "");
     lblRuntime.setText(convertRuntime(tvShow.getRuntime()));
     taGenres.setText(tvShow.getGenresAsString());
     lblStatus.setText(tvShow.getStatus().getLocalizedName());

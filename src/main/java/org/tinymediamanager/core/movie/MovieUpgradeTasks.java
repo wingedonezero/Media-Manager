@@ -31,6 +31,7 @@ import org.tinymediamanager.core.entities.MediaTrailer;
 import org.tinymediamanager.core.movie.entities.Movie;
 import org.tinymediamanager.core.movie.entities.MovieSet;
 import org.tinymediamanager.core.movie.filenaming.MovieSquareartNaming;
+import org.tinymediamanager.scraper.entities.MediaCertification;
 
 /**
  * the class {@link MovieUpgradeTasks} is used to perform actions on {@link Movie}s and {@link MovieSet}s
@@ -203,6 +204,17 @@ public class MovieUpgradeTasks extends UpgradeTasks {
         }
       }
       module.setDbVersion(5204);
+    }
+
+    if (module.getDbVersion() < 5300) {
+      LOGGER.info("performing upgrade to ver: {}", 5300);
+      for (Movie movie : movieList.getMovies()) {
+        if (movie.getCertification() == null) {
+          movie.setCertification(MediaCertification.UNKNOWN);
+          registerForSaving(movie);
+        }
+      }
+      module.setDbVersion(5300);
     }
 
     saveAll();

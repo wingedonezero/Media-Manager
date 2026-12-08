@@ -83,7 +83,7 @@ class Metadata {
       if (full) {
         m.setDescription(tmmMovie.getPlot());
         m.setLanguage(tmmMovie.getSpokenLanguages());
-        m.setRating(tmmMovie.getCertification().getLocalizedName());
+        m.setRating(tmmMovie.getCertification() != null ? tmmMovie.getCertification().getLocalizedName() : "");
 
         List<String> genres = new ArrayList<>();
         for (MediaGenres g : tmmMovie.getGenres()) {
