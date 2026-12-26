@@ -131,6 +131,10 @@ public class TvShowEpisodeAndSeasonParser {
   }
 
   public static String cleanEpisodeTitle(String titleToClean, String tvShowName) {
+    // The title is the text OUTSIDE the brackets - drop all (...) / [...] groups (release group, codecs, resolution, hash, ...).
+    // Needs to be done BEFORE removing the bad words, since they only remove parts of a group: "(Blu-ray Remux)" -> "(Blu-ray"
+    titleToClean = titleToClean.replaceAll("[\\(\\[][^\\[\\]()]*[\\)\\]]", " ");
+
     String basename = ParserUtils.removeStopwordsAndBadwordsFromTvEpisodeName(titleToClean.replaceAll("([\":<>|?*])", ""));
     basename = Utils.cleanFolderStackingMarkers(basename);// i know, but this needs no extension ;)
 
@@ -319,7 +323,7 @@ public class TvShowEpisodeAndSeasonParser {
     foldername = " " + foldername + " "; // ease regex parsing w/o ^$
 
     result.stackingMarkerFound = !Utils.getStackingMarker(filename).isEmpty();
-    result.name = basename.strip();
+    result.name = FilenameUtils.getBaseName(name).strip(); // w/o bad words removed: cleanEpisodeTitle() needs complete brackets
 
     // 1. Parse S/EE patterns first
     // new: handle ranges like S01E05-07 -> expand to E:5 E:6 E:7 (only when end > start)

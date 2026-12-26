@@ -478,6 +478,18 @@ public class TvShowTest extends BasicTvShowTest {
     assertEqual("ep01 ep02", cleanTitle("name.ep01.ep02.ext", "name")); // no title
     assertEqual("Franklin Juega El Partido & Franklin Quiere Una Mascota",
         cleanTitle("Franklin - S01E01 - Franklin Juega El Partido & Franklin Quiere Una Mascota.avi", "Franklin"));
+
+    // technical tags in brackets do not belong to the title
+    assertEqual("The Proper Way to Use Weak Magic",
+        cleanTitle("S01E02 - The Proper Way to Use Weak Magic - (Blu-ray Remux) (1080p) (8bit) (SubsPlease) (AAC) (2.0) (1A2B3C4D).mkv",
+            "Easygoing Territory Defense by the Optimistic Lord"));
+    assertEqual("Cowboy Gospel", cleanTitle(
+        "S01E01 - Cowboy Gospel - (Blu-ray Remux) (3840x2160) (10bit) (HEVC) (HDR10) (Dolby Digital Plus with Dolby Atmos) (5.1) (6CE2027C).mkv",
+        "Cowboy Bebop"));
+    // the name from the episode detection must not have broken brackets
+    EpisodeMatchingResult result = TvShowEpisodeAndSeasonParser
+        .detectEpisodeFromFilename("Season 1/S01E01 - Cowboy Gospel - (Blu-ray Remux) (1080p) (HEVC) (AAC) (2.0).mkv", "Cowboy Bebop");
+    assertEqual("Cowboy Gospel", TvShowEpisodeAndSeasonParser.cleanEpisodeTitle(result.name, "Cowboy Bebop"));
   }
 
   private String cleanTitle(String filename, String showname) {
