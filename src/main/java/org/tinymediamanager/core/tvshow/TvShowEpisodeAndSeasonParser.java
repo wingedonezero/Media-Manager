@@ -85,6 +85,8 @@ public class TvShowEpisodeAndSeasonParser {
   private static final Pattern SEASON_EP_RANGE    = Pattern.compile("s(\\d{1,4})[ _]?[eE](\\d{1,4})-[eE]?(\\d{1,4})", Pattern.CASE_INSENSITIVE);
   // sanity cap on multi-ep range expansion (real-world multi-eps top out around 4-6).
   private static final int     SEASON_EP_RANGE_MAX_SPAN = 5;
+  // an unambiguous season AND episode marker, like S01E05
+  private static final Pattern EXPLICIT_SXXEXX    = Pattern.compile("(?<![a-z0-9])s\\d{1,4}[ _.-]*ep?\\d{1,4}", Pattern.CASE_INSENSITIVE);
   private static final Pattern NUMBERS_2_PATTERN  = Pattern.compile("([0-9]{2})", Pattern.CASE_INSENSITIVE);
   private static final Pattern NUMBERS_3_PATTERN  = Pattern.compile("([0-9])([0-9]{2})", Pattern.CASE_INSENSITIVE);
 
@@ -820,9 +822,20 @@ public class TvShowEpisodeAndSeasonParser {
 
   private static EpisodeMatchingResult parseAnimeExclusive(EpisodeMatchingResult result, String name) {
     Matcher m;
+
+    // An explicit SxxExx in the filename always wins. The other anime patterns accept ANY number in front of the trailing hash, like the one of the
+    // season folder ("Season 1/S01E02 ...") or one inside the title ("... 140% Scarier"). So only offer them the part starting with SxxExx, and
+    // only use the pattern which reads SxxExx (PREPEND3). If that does not match, the default detection takes over.
+    String filename = FilenameUtils.getName(name);
+    Matcher explicit = EXPLICIT_SXXEXX.matcher(filename);
+    boolean explicitSxxExx = explicit.find();
+    if (explicitSxxExx) {
+      name = " " + filename.substring(explicit.start()); // PREPEND3 needs a leading delimiter
+    }
+
     // Anything with the filename marked as Special/OVA/OAV/etc goes to season 0, regardless of what the directory may say
     m = ANIME_PREPEND1.matcher(name);
-    if (m.find()) {
+    if (!explicitSxxExx && m.find()) {
       try {
         LOGGER.debug("parsed as Anime PREPEND1 '{}'", name);
         int ep = Integer.parseInt(m.group(2));
@@ -896,7 +909,7 @@ public class TvShowEpisodeAndSeasonParser {
       }
     }
 
-    if (result.episodes.isEmpty()) {
+    if (result.episodes.isEmpty() && !explicitSxxExx) {
       // Anything else gets the default blank first capture, which sets the file to season 1
       m = ANIME_PREPEND4.matcher(name);
       if (m.find()) {

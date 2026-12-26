@@ -129,7 +129,19 @@ public class TvShowTest extends BasicTvShowTest {
     assertEqual("S:1 E:6 Split", detectEpisode("Totenfrau： Bis ans Ende (6⧸6).mkv")); // Unicode slash; Split... yes, because of "stacking marker"
     assertEqual("S:2 E:2 Split", detectEpisode("S2/Totenfrau： whatever(2⧸6).mkv")); // ShortSeason
     assertEqual("S:2 E:5 Split", detectEpisode("Season 2/Totenfrau： Bis ans Ende (5⧸6).mkv"));
-    assertEqual("S:1 E:133 E:134", detectEpisode("InuYasha [tmdbid-35610]/S06E07-E08 [a-S] 133-134 [03A48078].mkv")); // Anime multi abs
+    assertEqual("S:6 E:7 E:8", detectEpisode("InuYasha [tmdbid-35610]/S06E07-E08 [a-S] 133-134 [03A48078].mkv")); // explicit SxxExx wins over abs
+
+    // explicit SxxExx + trailing hash: neither the season folder nor numbers/words in the title may be taken as episode
+    String tags = " - (ABBiE) (3840x2160) (10bit) (HEVC) (HDR10) (Dolby Digital Plus with Dolby Atmos) (5.1) (6CE2027C).mkv";
+    assertEqual("S:1 E:1", detectEpisode("Cowboy Bebop (2021)/Season 1/S01E01 - Cowboy Gospel" + tags));
+    assertEqual("S:1 E:2", detectEpisode("Cowboy Bebop (2021)/Season 1/S01E02 - Venus Pop" + tags));
+    assertEqual("S:1 E:10", detectEpisode("Season 1/S01E10 - Supernova Symphony" + tags));
+    assertEqual("S:2 E:10", detectEpisode("Season 2/S02E10 - Supernova Symphony" + tags));
+    assertEqual("S:1 E:7", detectEpisode("S01E07 - Occult Movies You Watch as a Kid Are 140% Scarier" + tags));
+    assertEqual("S:1 E:9", detectEpisode("Season 1/S01E09 - Special 5 Unit" + tags));
+    assertEqual("S:0 E:3", detectEpisode("Season 0/S00E03 - OVA 2" + tags));
+    assertEqual("S:1 E:1 E:2", detectEpisode("Season 1/S01E01-E02 - Pilot" + tags));
+    assertEqual("S:1 E:1 E:2", detectEpisode("Season 1/S01E01E02 - Pilot" + tags));
     assertEqual("S:4 E:12", detectEpisode("Die Heiland – Wir sind Anwalt - Folge 37_ Kompromisslos (S04_E12) - 20241121 - 220000.mkv"));
     assertEqual("S:2024", detectEpisode("The.Daily.Show.2024.04.23.Stephanie.Kelton.1080p.HEVC.x265"));
     assertEqual("S:4 E:11", detectEpisode("TV French\\Unite 9\\Season 04\\S04E11 - Episode 84.mkv"));
