@@ -20,7 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -53,6 +53,7 @@ import org.tinymediamanager.core.http.TmmHttpServer;
 import org.tinymediamanager.core.movie.entities.Movie;
 import org.tinymediamanager.core.movie.entities.MovieSet;
 import org.tinymediamanager.core.movie.http.MovieCommandHandler;
+import org.tinymediamanager.core.movie.http.MovieSetCommandHandler;
 import org.tinymediamanager.scraper.util.MetadataUtil;
 
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
@@ -101,11 +102,11 @@ public final class MovieModuleManager implements ITmmModule {
   private MovieModuleManager() {
     enabled = false;
     startupMessages = new ArrayList<>();
-    pendingChanges = new HashMap<>();
+    pendingChanges = new IdentityHashMap<>();
     lock = new ReentrantReadWriteLock();
 
     // check if a custom autocommit buffer size has been set via jvm args
-    int bufferSize = Integer.getInteger("tmm.mvstore.buffersize", 8);
+    int bufferSize = Integer.getInteger(System.getProperty("tmm.mvstore.buffersize"), 8);
     if (2 <= bufferSize && bufferSize <= 64) {
       autoCommitBufferSize = 1024 * bufferSize;
     }
@@ -180,6 +181,7 @@ public final class MovieModuleManager implements ITmmModule {
 
     try {
       TmmHttpServer.getInstance().createContext("movie", new MovieCommandHandler());
+      TmmHttpServer.getInstance().createContext("movieset", new MovieSetCommandHandler());
     }
     catch (Exception e) {
       LOGGER.warn("Could not register movie API - '{}'", e.getMessage());
@@ -406,6 +408,14 @@ public final class MovieModuleManager implements ITmmModule {
     writePendingChanges(false);
   }
 
+  /**
+   * immediately writes all pending changes to the database <br>
+   * <b>Should only be used for unit testing et all!</b><br>
+   */
+  void flushPendingChanges() {
+    writePendingChanges(true);
+  }
+
   private synchronized void writePendingChanges(boolean force) {
     if (mvStore == null || mvStore.isClosed() || pendingChanges.isEmpty()) {
       return;
@@ -514,8 +524,9 @@ public final class MovieModuleManager implements ITmmModule {
   public void load(String json) {
     try {
       Movie m = getMovieObjectReader().readValue(json);
-      persistMovie(m);
+      // add to the movie list first, otherwise it would be rejected as "removed" when persisted
       getMovieList().addMovie(m);
+      persistMovie(m);
       LOGGER.info("Loaded movie '{}' ({})", m.getTitle(), m.getDbId());
     }
     catch (IOException e) {
@@ -577,6 +588,14 @@ public final class MovieModuleManager implements ITmmModule {
         LOGGER.debug("Tried to save movie '{}'/'{}' without real MF", movie.getTitle(), movie.getPath(), e);
         return;
       }
+    }
+
+    // do not accept movies which are not (or no longer) part of the movie list - this happens when a still
+    // running task saves a movie after it has been removed from the database, which would resurrect it as a
+    // zombie entry in the DB and pin it in memory
+    if (getMovieList().findByDbId(movie.getDbId()).isEmpty()) {
+      LOGGER.debug("Not saving movie '{}'/'{}' - it has been removed from the movie list", movie.getTitle(), movie.getPath());
+      return;
     }
 
     // write movie to DB

@@ -16,8 +16,8 @@
 
 package org.tinymediamanager.scraper.thesportsdb;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -28,10 +28,9 @@ import org.tinymediamanager.scraper.thesportsdb.services.v1.Lookup;
 import org.tinymediamanager.scraper.thesportsdb.services.v1.Schedule;
 import org.tinymediamanager.scraper.thesportsdb.services.v1.Search;
 import org.tinymediamanager.scraper.thesportsdb.services.v2.All;
-
+import org.tinymediamanager.scraper.util.DateUtils;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonDeserializer;
-
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -42,17 +41,16 @@ import retrofit2.converter.gson.GsonConverterFactory;
  * Helper class for easy usage of the TSDB API using retrofit.
  */
 class TheSportsDbController {
-  public static final String                  API_HOST          = "www.thesportsdb.com";
-  public static final String                  API_VERSION       = "v1";
-  public static final String                  PATH_API_KEY      = "api_key";
-  private static final String                 TSDB_DATE_PATTERN = "yyyy-MM-dd";
+  public static final String             API_HOST          = "www.thesportsdb.com";
+  public static final String             API_VERSION       = "v1";
+  public static final String             PATH_API_KEY      = "api_key";
+  private static final String            TSDB_DATE_PATTERN = "yyyy-MM-dd";
+  private static final DateTimeFormatter DATE_FORMATTER    = DateTimeFormatter.ofPattern(TSDB_DATE_PATTERN, Locale.ENGLISH);
 
-  private final String                        apiUrl;
-  private final ThreadLocal<SimpleDateFormat> dateFormat        = ThreadLocal
-      .withInitial(() -> new SimpleDateFormat(TSDB_DATE_PATTERN, Locale.ENGLISH));
-  private String                              apiKey;
+  private final String                   apiUrl;
 
-  private Retrofit                            retrofit;
+  private String                         apiKey;
+  private Retrofit                       retrofit;
 
   TheSportsDbController(String apiKey) {
     this.apiKey = apiKey;
@@ -115,9 +113,9 @@ class TheSportsDbController {
     builder.registerTypeAdapter(Integer.class, (JsonDeserializer<Integer>) (json, typeOfT, context) -> json.getAsInt());
     builder.registerTypeAdapter(Date.class, (JsonDeserializer<Date>) (json, typeOfT, context) -> {
       try {
-        return dateFormat.get().parse(json.getAsString());
+        return DateUtils.toDate(LocalDate.parse(json.getAsString(), DATE_FORMATTER));
       }
-      catch (ParseException e) {
+      catch (Exception e) {
         // return null instead of failing (like default parser would)
         return null;
       }

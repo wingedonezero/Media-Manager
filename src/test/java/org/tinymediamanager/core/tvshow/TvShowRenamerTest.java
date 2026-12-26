@@ -4,16 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.Assert;
 import org.junit.Test;
 import org.tinymediamanager.TmmOsUtils;
+import org.tinymediamanager.core.MediaFileHelper;
 import org.tinymediamanager.core.MediaFileType;
 import org.tinymediamanager.core.entities.MediaFile;
 import org.tinymediamanager.core.tvshow.entities.TvShow;
@@ -283,6 +286,62 @@ public class TvShowRenamerTest extends BasicTvShowTest {
   }
 
   @Test
+  public void testGenerateFilenameForScenePassSidecar() {
+    Path seasonFolder = getWorkFolder().resolve("ScenePass Show").resolve("Season 01").toAbsolutePath();
+
+    TvShow show = new TvShow();
+    show.setTitle("ScenePass Show");
+    show.setPath(seasonFolder.getParent().toString());
+
+    TvShowEpisode episode = new TvShowEpisode();
+    episode.setTitle("Pilot");
+    episode.setEpisode(new MediaEpisodeNumber(MediaEpisodeGroup.DEFAULT_AIRED, 1, 1));
+    episode.setPath(seasonFolder.toString());
+    episode.addToMediaFiles(new MediaFile(seasonFolder.resolve("Old Name.mkv"), MediaFileType.VIDEO));
+    episode.setTvShow(show);
+    show.addEpisode(episode);
+
+    TvShowRenamerProfile profile = new TvShowRenamerProfile();
+    for (String filename : Arrays.asList("Old Name.sp.json", "Old Name.sp.hash.json")) {
+      MediaFile scenePass = new MediaFile(seasonFolder.resolve(filename), MediaFileType.SCENEPASS);
+      episode.addToMediaFiles(scenePass);
+
+      List<MediaFile> renamed = TvShowRenamer.generateEpisodeFilenames("${showTitle} - S${seasonNr2}E${episodeNr2} - ${title}", show, scenePass, "",
+          profile);
+
+      assertThat(renamed).hasSize(1);
+      assertThat(renamed.get(0).getFilename()).isEqualTo("ScenePass Show - S01E01 - Pilot" + MediaFileHelper.getScenePassSuffix(filename));
+    }
+  }
+
+  @Test
+  public void testGenerateFilenameForSkiptroSidecarWithStacking() {
+    Path seasonFolder = getWorkFolder().resolve("Skiptro Show").resolve("Season 01").toAbsolutePath();
+
+    TvShow show = new TvShow();
+    show.setTitle("Skiptro Show");
+    show.setPath(seasonFolder.getParent().toString());
+
+    TvShowEpisode episode = new TvShowEpisode();
+    episode.setTitle("Pilot");
+    episode.setEpisode(new MediaEpisodeNumber(MediaEpisodeGroup.DEFAULT_AIRED, 1, 1));
+    episode.setPath(seasonFolder.toString());
+    episode.addToMediaFiles(new MediaFile(seasonFolder.resolve("Old Name CD1.mkv"), MediaFileType.VIDEO));
+    episode.addToMediaFiles(new MediaFile(seasonFolder.resolve("Old Name CD2.mkv"), MediaFileType.VIDEO));
+    MediaFile skiptro = new MediaFile(seasonFolder.resolve("Old Name CD1.skiptro.json"), MediaFileType.SKIPTRO);
+    episode.addToMediaFiles(skiptro);
+    episode.setTvShow(show);
+    show.addEpisode(episode);
+
+    episode.reEvaluateStacking();
+    List<MediaFile> renamed = TvShowRenamer.generateEpisodeFilenames("${showTitle} - S${seasonNr2}E${episodeNr2} - ${title}", show, skiptro, "",
+        new TvShowRenamerProfile());
+
+    assertThat(renamed).hasSize(1);
+    assertThat(renamed.get(0).getFilename()).isEqualTo("Skiptro Show - S01E01 - Pilot.CD1.skiptro.json");
+  }
+
+  @Test
   public void testMultiEpisodeRangeFallbackForNonContiguousEpisodes() {
     TvShowRenamerProfile renamerProfile = TvShowModuleManager.getInstance().getSettings().getDefaultRenamerProfile();
     renamerProfile.setRenamerMultiEpisodeStyle(TvShowMultiEpisodeStyle.RANGE);
@@ -464,6 +523,56 @@ public class TvShowRenamerTest extends BasicTvShowTest {
     TvShowRenamer.undoRename(show);
     show.getEpisodes().forEach(TvShowRenamer::undoRename);
     checkFiles(tvShowPath, filenamesOld);
+  }
+
+  /**
+   * renaming a TV show into a nested data source must update the data source field of the show
+   */
+  @Test
+  public void testRenameIntoNestedDatasource() throws Exception {
+    // copy over the test files to a new folder
+    copyResourceFolderToWorkFolder("testtvshows/renamer_test/extra");
+
+    Path parentDs = getWorkFolder().resolve("testtvshows_rename").toAbsolutePath();
+    Path destination = parentDs.resolve("Breaking Bad");
+    FileUtils.copyDirectory(getWorkFolder().resolve("testtvshows/renamer_test/extra").toFile(), destination.toFile());
+
+    // a data source nested inside the parent one is allowed now
+    Path nestedDs = parentDs.resolve("archive");
+    Files.createDirectories(nestedDs);
+
+    TvShowSettings settings = TvShowModuleManager.getInstance().getSettings();
+    assertThat(settings.addTvShowDataSources(parentDs.toString())).isTrue();
+    assertThat(settings.addTvShowDataSources(nestedDs.toString())).isTrue();
+
+    TvShow show = new TvShow();
+    show.setTitle("Breaking Bad");
+    show.setYear(2008);
+    show.setDataSource(parentDs.toString());
+    show.setPath(destination.toAbsolutePath().toString());
+    TvShowList.getInstance().addTvShow(show);
+
+    TvShowEpisode ep = new TvShowEpisode();
+    ep.setTitle("Pilot");
+    ep.setEpisode(new MediaEpisodeNumber(MediaEpisodeGroup.DEFAULT_AIRED, 1, 1));
+    ep.setPath(destination.toAbsolutePath().toString());
+
+    MediaFile mf = new MediaFile(destination.resolve("S01E01.mkv").toAbsolutePath());
+    ep.addToMediaFiles(mf);
+    ep.gatherMediaFileInformation(false);
+    ep.setTvShow(show);
+    show.addEpisode(ep);
+
+    // rename/move the show into the nested data source
+    TvShowRenamerProfile profile = new TvShowRenamerProfile();
+    profile.setRenamerTvShowFoldernameEnabled(true);
+    profile.setRenamerTvShowFoldername("archive/${showTitle} (${showYear})");
+
+    TvShowRenamer.renameTvShow(show, profile);
+
+    // the show is now located inside the nested data source - the data source field must follow
+    assertThat(show.getPathNIO().startsWith(nestedDs)).isTrue();
+    assertThat(Paths.get(show.getDataSource())).isEqualTo(nestedDs);
   }
 
   /**

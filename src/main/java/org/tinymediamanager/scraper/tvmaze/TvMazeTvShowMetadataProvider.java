@@ -1,7 +1,8 @@
 package org.tinymediamanager.scraper.tvmaze;
 
 import java.io.IOException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -47,12 +48,13 @@ import org.tinymediamanager.scraper.tvmaze.entities.Image;
 import org.tinymediamanager.scraper.tvmaze.entities.SearchResult;
 import org.tinymediamanager.scraper.tvmaze.entities.Season;
 import org.tinymediamanager.scraper.tvmaze.entities.Show;
+import org.tinymediamanager.scraper.util.DateUtils;
 
 public final class TvMazeTvShowMetadataProvider extends TvMazeMetadataProvider
     implements ITvShowMetadataProvider, ITvShowArtworkProvider, ITvShowImdbMetadataProvider, ITvShowTvdbMetadataProvider {
 
-  private static final Logger                 LOGGER          = LoggerFactory.getLogger(TvMazeTvShowMetadataProvider.class);
-  private final ThreadLocal<SimpleDateFormat> premieredFormat = ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH));
+  private static final Logger            LOGGER         = LoggerFactory.getLogger(TvMazeTvShowMetadataProvider.class);
+  private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH);
 
   @Override
   public MediaProviderInfo getProviderInfo() {
@@ -108,17 +110,13 @@ public final class TvMazeTvShowMetadataProvider extends TvMazeMetadataProvider
     md.setStatus(show.status);
 
     try {
-      md.setYear(parseYear(show.premiered));
-      if (md.getStatus() == MediaAiredStatus.ENDED && show.ended != null) {
-        md.setYearEnd(parseYear(show.ended));
-      }
-    }
-    catch (Exception e) {
-      LOGGER.trace("could not parse year: {}", e.getMessage());
-    }
+      LocalDate localDate = LocalDate.parse(show.premiered, DATE_FORMATTER);
+      md.setReleaseDate(DateUtils.toDate(localDate));
+      md.setYear(localDate.getYear());
 
-    try {
-      md.setReleaseDate(premieredFormat.get().parse(show.premiered));
+      if (md.getStatus() == MediaAiredStatus.ENDED && show.ended != null) {
+        md.setYearEnd(LocalDate.parse(show.ended, DATE_FORMATTER).getYear());
+      }
     }
     catch (Exception e) {
       LOGGER.trace("could not parse releasedate: {}", e.getMessage());
@@ -551,9 +549,10 @@ public final class TvMazeTvShowMetadataProvider extends TvMazeMetadataProvider
       msr.setOriginalLanguage(show.language);
       if (StringUtils.isNotBlank(show.premiered)) {
         try {
-          msr.setYear(parseYear(show.premiered));
+          msr.setYear(LocalDate.parse(show.premiered, DATE_FORMATTER).getYear());
         }
         catch (Exception ignored) {
+          // ignored
         }
       }
 
@@ -637,8 +636,9 @@ public final class TvMazeTvShowMetadataProvider extends TvMazeMetadataProvider
 
       md.setRuntime(episode.runtime);
       try {
-        md.setReleaseDate(premieredFormat.get().parse(episode.airdate));
-        md.setYear(parseYear(episode.airdate));
+        LocalDate localDate = LocalDate.parse(episode.airdate, DATE_FORMATTER);
+        md.setReleaseDate(DateUtils.toDate(localDate));
+        md.setYear(localDate.getYear());
       }
       catch (Exception ignored) {
       }

@@ -34,6 +34,7 @@ import org.tinymediamanager.core.tvshow.entities.TvShow;
 import org.tinymediamanager.core.tvshow.entities.TvShowEpisode;
 import org.tinymediamanager.core.tvshow.entities.TvShowSeason;
 import org.tinymediamanager.core.tvshow.filenaming.TvShowSquareartNaming;
+import org.tinymediamanager.scraper.entities.MediaCertification;
 import org.tinymediamanager.scraper.entities.MediaEpisodeGroup;
 
 /**
@@ -411,6 +412,17 @@ public class TvShowUpgradeTasks extends UpgradeTasks {
         }
       }
       module.setDbVersion(5204);
+    }
+
+    if (module.getDbVersion() < 5300) {
+      LOGGER.info("performing upgrade to ver: {}", 5300);
+      for (TvShow tvShow : tvShowList.getTvShows()) {
+        if (tvShow.getCertification() == null) {
+          tvShow.setCertification(MediaCertification.UNKNOWN);
+          registerForSaving(tvShow);
+        }
+      }
+      module.setDbVersion(5300);
     }
 
     saveAll();

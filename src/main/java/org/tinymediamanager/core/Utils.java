@@ -15,74 +15,6 @@
  */
 package org.tinymediamanager.core;
 
-import static java.nio.file.FileVisitResult.CONTINUE;
-import static java.nio.file.FileVisitResult.SKIP_SUBTREE;
-
-import java.io.BufferedInputStream;
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
-import java.net.URI;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.FileSystem;
-import java.nio.file.FileSystems;
-import java.nio.file.FileVisitOption;
-import java.nio.file.FileVisitResult;
-import java.nio.file.FileVisitor;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.SimpleFileVisitor;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.BasicFileAttributeView;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.PosixFilePermission;
-import java.security.CodeSource;
-import java.text.CharacterIterator;
-import java.text.DateFormat;
-import java.text.NumberFormat;
-import java.text.SimpleDateFormat;
-import java.text.StringCharacterIterator;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Calendar;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.EnumSet;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.HexFormat;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.ResourceBundle;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
-import java.util.zip.CRC32;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
-
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.io.FileExistsException;
@@ -107,6 +39,81 @@ import org.tinymediamanager.scraper.util.DateUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
 import org.tinymediamanager.scraper.util.UrlUtil;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
+import java.nio.file.FileVisitor;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
+import java.security.CodeSource;
+import java.text.CharacterIterator;
+import java.text.DateFormat;
+import java.text.Normalizer;
+import java.text.Normalizer.Form;
+import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
+import java.text.StringCharacterIterator;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import static java.nio.file.FileVisitResult.CONTINUE;
+import static java.nio.file.FileVisitResult.SKIP_SUBTREE;
+
 /**
  * The Class Utils.
  *
@@ -114,6 +121,22 @@ import org.tinymediamanager.scraper.util.UrlUtil;
  */
 public class Utils {
   private static final Logger       LOGGER                      = LoggerFactory.getLogger(Utils.class);
+
+  /** the file store type macOS reports for its native local volumes */
+  private static final String       APFS_FILE_STORE_TYPE        = "apfs";
+
+  /** number of extra size checks after a copy if the destination size does not match the source size */
+  private static final int          COPY_SIZE_CHECK_ATTEMPTS    = 3;
+
+  /** delay between size checks, allowing remote file systems to update their metadata */
+  private static final long         COPY_SIZE_CHECK_DELAY_MS    = 150;
+
+  /**
+   * datasources whose trash folder has already been created/verified in this session; saves repeated (network) metadata round trips while deleting
+   * many files
+   */
+  private static final Set<String>  VERIFIED_TRASH_ROOTS        = ConcurrentHashMap.newKeySet();
+
   private static final Pattern      localePattern               = Pattern.compile("messages_(.{2})_?(.{2,4})?\\.properties",
       Pattern.CASE_INSENSITIVE);
 
@@ -822,23 +845,27 @@ public class Utils {
 
     if (!srcStr.equals(dstStr)) {
       LOGGER.debug("try to move file '{}' to '{}'", srcFile, destFile);
-      if (!Files.exists(srcFile)) {
+
+      // single metadata read instead of separate exists()/isSymbolicLink()/isDirectory() round trips
+      // (each of those was an expensive file open on remote filesystems, e.g. SMB on Windows)
+      BasicFileAttributes srcAttrs;
+      try {
+        srcAttrs = Files.readAttributes(srcFile, BasicFileAttributes.class);
+      }
+      catch (NoSuchFileException e) {
         // allow moving of symlinks
         // https://github.com/tinyMediaManager/tinyMediaManager/issues/410
         if (!Files.isSymbolicLink(srcFile)) {
           throw new FileNotFoundException("Source '" + srcFile + "' does not exist"); // NOSONAR
         }
+        srcAttrs = null;
       }
-      if (Files.isDirectory(srcFile)) {
+      if (srcAttrs != null && srcAttrs.isDirectory()) {
         throw new IOException("Source '" + srcFile + "' is a directory"); // NOSONAR
       }
-      if (Files.exists(destFile) && !Files.isSameFile(destFile, srcFile)) {
-        // extra check for windows, where the File.equals is case-insensitive
-        // so we know now, that the File is the same, but the absolute name does not match
+      if (destinationExistsAndIsNotSource(srcFile, destFile, srcAttrs)) {
+        // a directory destination can never be the source file itself, so it is covered here as well
         throw new FileExistsException("Destination '" + destFile + "' already exists");
-      }
-      if (Files.isDirectory(destFile)) {
-        throw new IOException("Destination '" + destFile + "' is a directory");
       }
 
       // detect case-only rename for case-insensitive filesystems
@@ -847,10 +874,21 @@ public class Utils {
 
       // rename folder; try 5 times and wait a sec
       boolean rename = false;
-      boolean atomicMoveSupported = srcFile.getFileSystem().provider() == destFile.getFileSystem().provider();
+
+      // different providers can never be moved by rename
+      boolean crossFileStore = srcFile.getFileSystem().provider() != destFile.getFileSystem().provider();
+      boolean atomicMoveSupported = !crossFileStore;
+
       for (int i = 0; i < 5; i++) {
         try {
-          if (atomicMoveSupported) {
+          if (crossFileStore) {
+            LOGGER.debug("moving file across file stores - copying '{}' to '{}'", srcFile, destFile);
+            if (!copyAndDelete(srcFile, destFile)) {
+              // keep the source file if the copy did not succeed
+              return false;
+            }
+          }
+          else if (atomicMoveSupported) {
             Files.move(srcFile, destFile, StandardCopyOption.ATOMIC_MOVE);
           }
           else {
@@ -879,8 +917,10 @@ public class Utils {
             }
             catch (Exception e) {
               // but if another filesystem is involved, we NEED to copy+delete
-              copyFileSafe(srcFile, destFile, true);
-              deleteFileSafely(srcFile);
+              if (!copyAndDelete(srcFile, destFile)) {
+                // keep the source file if the copy did not succeed
+                return false;
+              }
             }
           }
           rename = true;// no exception
@@ -890,7 +930,15 @@ public class Utils {
           LOGGER.error("ACCESS DENIED (move file) for '{}' to '{}' - '{}' [{}]", srcFile, destFile, e.getMessage(), e.getClass().getSimpleName());
         }
         catch (AtomicMoveNotSupportedException e) {
-          // next try without atomic move
+          // a non-atomic Files.move() would copy internally without verifying the result, so check the file stores first
+          try {
+            crossFileStore = !isSameFileStore(srcFile, destFile);
+          }
+          catch (IOException | UnsupportedOperationException ee) {
+            LOGGER.debug("could not determine the file stores of '{}' and '{}' - using the verified copy path [{}]", srcFile, destFile,
+                ee.getClass().getSimpleName());
+            crossFileStore = true;
+          }
           atomicMoveSupported = false;
           continue;
         }
@@ -923,6 +971,173 @@ public class Utils {
       }
     }
     return true; // files are equal
+  }
+
+  /**
+   * checks whether the source file and the destination are located on the same file store.<br>
+   * for a destination which does not exist yet, the nearest existing parent is used.
+   *
+   * @param srcFile
+   *          the source file
+   * @param destFile
+   *          the destination file
+   * @return true if both are located on the same file store
+   * @throws IOException
+   *           if the file stores cannot be determined
+   */
+  private static boolean isSameFileStore(final Path srcFile, final Path destFile) throws IOException {
+    // use the source parent, because the source itself may be a symlink to another file store
+    Path srcStorePath = srcFile.toAbsolutePath().getParent();
+    Path destStorePath = destFile.toAbsolutePath();
+    while (!Files.exists(destStorePath) && destStorePath.getParent() != null) {
+      destStorePath = destStorePath.getParent();
+    }
+    return Files.getFileStore(srcStorePath).equals(Files.getFileStore(destStorePath));
+  }
+
+  /**
+   * copies a file and deletes the source afterwards.<br>
+   * symlinks are copied as links to keep their original move semantics. A failed deletion of the source is only logged.
+   *
+   * @param srcFile
+   *          the source file
+   * @param destFile
+   *          the destination file
+   * @return true if the copy succeeded
+   * @throws IOException
+   *           if an I/O error occurs
+   */
+  private static boolean copyAndDelete(final Path srcFile, final Path destFile) throws IOException {
+    if (Files.isSymbolicLink(srcFile)) {
+      copySymbolicLinkSafe(srcFile, destFile);
+    }
+    else if (!copyFileSafe(srcFile, destFile, true)) {
+      return false;
+    }
+
+    if (!deleteFileSafely(srcFile)) {
+      LOGGER.warn("Could not delete source file '{}' after copying it to '{}'", srcFile, destFile);
+    }
+    return true;
+  }
+
+  /**
+   * copies a symbolic link and verifies that the copied link points to the same target.
+   *
+   * @param srcFile
+   *          the source link
+   * @param destFile
+   *          the destination link
+   * @throws IOException
+   *           if the link cannot be copied or points to another target
+   */
+  private static void copySymbolicLinkSafe(final Path srcFile, final Path destFile) throws IOException {
+    Files.copy(srcFile, destFile, LinkOption.NOFOLLOW_LINKS, StandardCopyOption.REPLACE_EXISTING);
+    Path srcTarget = Files.readSymbolicLink(srcFile);
+    Path destTarget = Files.readSymbolicLink(destFile);
+    if (!srcTarget.equals(destTarget)) {
+      throw new IOException("Copied symlink '" + destFile + "' points to '" + destTarget + "', expected '" + srcTarget + "'");
+    }
+  }
+
+  /**
+   * checks if the destination already exists and is not the source file itself.<br>
+   * reuses already-read {@link BasicFileAttributes} to avoid the extra file opens {@link Files#isSameFile} would cause
+   *
+   * @param srcFile
+   *          the source file
+   * @param destFile
+   *          the destination file
+   * @param srcAttrs
+   *          the already-read attributes of the source file, may be {@code null} (e.g. a broken symlink)
+   * @return true if the destination exists and is another file than the source
+   * @throws IOException
+   *           if an I/O error occurs
+   */
+  private static boolean destinationExistsAndIsNotSource(Path srcFile, Path destFile, BasicFileAttributes srcAttrs) throws IOException {
+    BasicFileAttributes destAttrs;
+    try {
+      destAttrs = Files.readAttributes(destFile, BasicFileAttributes.class);
+    }
+    catch (NoSuchFileException e) {
+      return false; // destination does not exist - all good
+    }
+    return !isTheSameFile(srcAttrs, destAttrs, srcFile, destFile);
+  }
+
+  /**
+   * compares two files by their already-known file key to avoid opening both files via {@link Files#isSameFile}.<br>
+   * falls back to {@link Files#isSameFile} if the filesystem does not provide file keys (e.g. some network mounts)
+   *
+   * @param srcAttrs
+   *          the attributes of the source file, may be {@code null}
+   * @param destAttrs
+   *          the attributes of the destination file, must not be {@code null}
+   * @param srcFile
+   *          the source file
+   * @param destFile
+   *          the destination file
+   * @return true if source and destination are the very same file
+   * @throws IOException
+   *           if an I/O error occurs during the fallback check
+   */
+  private static boolean isTheSameFile(BasicFileAttributes srcAttrs, BasicFileAttributes destAttrs, Path srcFile, Path destFile) throws IOException {
+    if (srcAttrs != null && srcFile.getFileSystem() == destFile.getFileSystem() && srcAttrs.fileKey() != null && destAttrs.fileKey() != null) {
+      return srcAttrs.fileKey().equals(destAttrs.fileKey());
+    }
+    return Files.isSameFile(destFile, srcFile);
+  }
+
+  /**
+   * creates a single directory if it does not exist yet.<br>
+   * avoids the separate {@link Files#exists} check in advance, which is an expensive round trip on remote filesystems (e.g. SMB on Windows)
+   *
+   * @param dir
+   *          the directory to create
+   * @throws IOException
+   *           if the directory could not be created (e.g. its parent is missing)
+   */
+  public static void createDirectoryIfAbsent(Path dir) throws IOException {
+    try {
+      Files.createDirectory(dir);
+    }
+    catch (FileAlreadyExistsException e) {
+      // the directory is already there - all good
+    }
+  }
+
+  /**
+   * Returns the path in the form the local file system needs for an imminent Java NIO access.<br>
+   * On macOS, non-APFS volumes (e.g. SMB/NFS mounts or exFAT drives) match file names byte-accurate while the OS exposes their file trees in NFD -
+   * those paths are converted to their absolute NFD form. APFS volumes resolve normalization-insensitive and are returned unchanged, as are all paths
+   * on other platforms. If the file store cannot be determined (e.g. an unreachable mount), the NFD form is used as safe fallback.
+   * <p>
+   * The returned path must only be used for the imminent file API call - all business logic, entities and database entries keep their original form.
+   *
+   * @param path
+   *          the internal path to adapt for file system access
+   * @return the adapted path on foreign macOS volumes, the unmodified path in every other case
+   */
+  public static Path adaptForNativeAccess(Path path) {
+    if (!SystemUtils.IS_OS_MAC || path == null) {
+      return path;
+    }
+
+    Path absolutePath = path.toAbsolutePath();
+    try {
+      if (APFS_FILE_STORE_TYPE.equalsIgnoreCase(Files.getFileStore(absolutePath).type())) {
+        return path;
+      }
+    }
+    catch (Exception e) {
+      LOGGER.debug("could not determine file store of '{}' - assuming foreign volume [{}]", absolutePath, e.toString());
+    }
+
+    Path nativePath = Paths.get(Normalizer.normalize(absolutePath.toString(), Form.NFD));
+    if (!nativePath.equals(absolutePath)) {
+      LOGGER.trace("adapting path for native file access: {} -> {}", absolutePath, nativePath);
+    }
+    return nativePath;
   }
 
   /**
@@ -974,58 +1189,88 @@ public class Utils {
     }
     if (!srcFile.toAbsolutePath().toString().equals(destFile.toAbsolutePath().toString())) {
       LOGGER.debug("try to copy file {} to {}", srcFile, destFile);
-      if (!Files.exists(srcFile)) {
+
+      // single metadata read instead of separate exists()/isDirectory() round trips
+      // (each of those was an expensive file open on remote filesystems, e.g. SMB on Windows)
+      BasicFileAttributes srcAttrs;
+      try {
+        srcAttrs = Files.readAttributes(srcFile, BasicFileAttributes.class);
+      }
+      catch (NoSuchFileException e) {
         LOGGER.debug("file not found - '{}'", srcFile);
         throw new FileNotFoundException("Source '" + srcFile + "' does not exist");
       }
-      if (Files.isDirectory(srcFile)) {
+      if (srcAttrs.isDirectory()) {
         LOGGER.debug("source is a directory - '{}'", srcFile);
         throw new IOException("Source '" + srcFile + "' is a directory");
       }
-      if (!overwrite) {
-        if (Files.exists(destFile) && !Files.isSameFile(destFile, srcFile)) {
+
+      BasicFileAttributes destAttrs = null;
+      try {
+        destAttrs = Files.readAttributes(destFile, BasicFileAttributes.class);
+      }
+      catch (NoSuchFileException e) {
+        // destination does not exist - all good
+      }
+      if (destAttrs != null) {
+        if (!overwrite && !isTheSameFile(srcAttrs, destAttrs, srcFile, destFile)) {
           // extra check for windows, where the File.equals is case-insensitive
           // so we know now, that the File is the same, but the absolute name does not match
           LOGGER.debug("destination exists - '{}'", destFile);
           throw new FileExistsException("Destination '" + destFile + "' already exists");
         }
-      }
-      if (Files.isDirectory(destFile)) {
-        LOGGER.debug("destination is a directory - '{}'", destFile);
-        throw new IOException("Destination '" + destFile + "' is a directory");
+        if (destAttrs.isDirectory()) {
+          LOGGER.debug("destination is a directory - '{}'", destFile);
+          throw new IOException("Destination '" + destFile + "' is a directory");
+        }
       }
 
-      // rename folder; try 5 times and wait a sec
+      // copy the file; try 5 times and wait a sec
       boolean rename = false;
+      IOException lastError = null;
       for (int i = 0; i < 5; i++) {
         try {
           // replace existing for changing cASE
           Files.copy(srcFile, destFile, StandardCopyOption.REPLACE_EXISTING);
+          verifyCopiedFileSize(srcFile, destFile);
           fixDateAttributes(srcFile, destFile);
           rename = true;// no exception
         }
         catch (AccessDeniedException e) {
+          lastError = e;
           // propagate to UI by logging with error
           LOGGER.error("ACCESS DENIED (copy file) for '{}' to '{}' - '{}' [{}]", srcFile, destFile, e.getMessage(), e.getClass().getSimpleName());
         }
+        catch (CopySizeMismatchException e) {
+          lastError = e;
+          LOGGER.debug("Copy did not work: {} [{}]", e.getMessage(), e.getClass().getSimpleName());
+          break; // repeating the same copy will not help - use the stream fallback below
+        }
         catch (UnsupportedOperationException u) {
-          // maybe copy with attributes does not work here (across file systems), just try without file attributes
+          // Files.copy() is not supported here - use a stream copy instead
+          LOGGER.debug("Copy did not work for '{}' - trying stream copy [{}]", srcFile, u.getClass().getSimpleName());
           try {
-            // replace existing for changing cASE
-            Files.copy(srcFile, destFile, StandardCopyOption.REPLACE_EXISTING);
+            copyFileWithStream(srcFile, destFile);
             fixDateAttributes(srcFile, destFile);
             rename = true;// no exception
           }
           catch (AccessDeniedException e) {
+            lastError = e;
             // propagate to UI by logging with error
             LOGGER.error("ACCESS DENIED (copy file) for '{}' to '{}' - '{}' [{}]", srcFile, destFile, e.getMessage(), e.getClass().getSimpleName());
           }
           catch (IOException e) {
-            LOGGER.warn("Copy did not work (fallback) for '{}' - '{}' [{}]", srcFile, e.getMessage(), e.getClass().getSimpleName());
+            lastError = e;
+            LOGGER.debug("Stream copy did not work for '{}' - '{}' [{}]", srcFile, e.getMessage(), e.getClass().getSimpleName());
+          }
+          catch (UnsupportedOperationException e) {
+            lastError = new IOException("Stream copy is not supported", e);
+            LOGGER.debug("Stream copy is not supported for '{}' [{}]", srcFile, e.getClass().getSimpleName());
           }
         }
         catch (IOException e) {
-          LOGGER.warn("Copy did not work: {} [{}]", e.getMessage(), e.getClass().getSimpleName());
+          lastError = e;
+          LOGGER.debug("Copy did not work: {} [{}]", e.getMessage(), e.getClass().getSimpleName());
         }
 
         if (rename) {
@@ -1042,9 +1287,37 @@ public class Utils {
         }
       }
 
+      if (!rename && lastError != null && !(lastError instanceof AccessDeniedException)) {
+        // all regular copies failed - give the stream copy a final chance
+        LOGGER.debug("copy did not work - retrying with stream copy '{}' to '{}'", srcFile, destFile);
+        try {
+          copyFileWithStream(srcFile, destFile);
+          fixDateAttributes(srcFile, destFile);
+          rename = true;
+        }
+        catch (AccessDeniedException e) {
+          lastError = e;
+          // propagate to UI by logging with error
+          LOGGER.error("ACCESS DENIED (copy file) for '{}' to '{}' - '{}' [{}]", srcFile, destFile, e.getMessage(), e.getClass().getSimpleName());
+        }
+        catch (IOException e) {
+          e.addSuppressed(lastError);
+          lastError = e;
+          LOGGER.debug("Stream copy fallback did not work for '{}' - '{}' [{}]", srcFile, e.getMessage(), e.getClass().getSimpleName());
+        }
+        catch (UnsupportedOperationException e) {
+          lastError = new IOException("Stream copy is not supported", e);
+          LOGGER.debug("Stream copy is not supported for '{}' [{}]", srcFile, e.getClass().getSimpleName());
+        }
+      }
+
       if (!rename) {
-        LOGGER.error("Failed to copy file {} to {}", srcFile, destFile);
-        LOGGER.info("Copying aborted");
+        if (lastError != null) {
+          LOGGER.error("Failed to copy file {} to {} - {} [{}]", srcFile, destFile, lastError.getMessage(), lastError.getClass().getSimpleName());
+        }
+        else {
+          LOGGER.error("Failed to copy file {} to {}", srcFile, destFile);
+        }
         MessageManager.getInstance().pushMessage(new Message(MessageLevel.ERROR, srcFile, "message.renamer.failedrename")); // NOSONAR
         return false;
       }
@@ -1054,6 +1327,80 @@ public class Utils {
       }
     }
     return true; // files are equal
+  }
+
+  /**
+   * copies a file using buffered streams as a fallback for file systems where {@link Files#copy(Path, Path, java.nio.file.CopyOption...)} does not
+   * work.<br>
+   * the destination file is replaced and the copied size is verified afterwards
+   *
+   * @param srcFile
+   *          the file to be copied
+   * @param destFile
+   *          the target
+   * @throws IOException
+   *           if an I/O error occurs or the copied size does not match
+   */
+  static void copyFileWithStream(final Path srcFile, final Path destFile) throws IOException {
+    if (Files.isSymbolicLink(destFile)) {
+      // Files.copy(REPLACE_EXISTING) replaces the link itself, while opening the stream would follow and truncate its target
+      Files.deleteIfExists(destFile);
+    }
+    else if (Files.exists(destFile) && Files.isSameFile(srcFile, destFile)) {
+      // Files.copy() completes without copying when source and target are the same file
+      return;
+    }
+
+    try (InputStream inputStream = new BufferedInputStream(Files.newInputStream(srcFile));
+        OutputStream outputStream = new BufferedOutputStream(
+            Files.newOutputStream(destFile, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE))) {
+      inputStream.transferTo(outputStream);
+    }
+    verifyCopiedFileSize(srcFile, destFile);
+  }
+
+  /**
+   * verifies that the destination file has the same size as the source file
+   *
+   * @param srcFile
+   *          the source file
+   * @param destFile
+   *          the copied file
+   * @throws CopySizeMismatchException
+   *           if the copied file has a different size
+   * @throws IOException
+   *           if the sizes cannot be read
+   */
+  private static void verifyCopiedFileSize(final Path srcFile, final Path destFile) throws IOException {
+    long srcSize = Files.size(srcFile);
+    long destSize = Files.size(destFile);
+
+    // remote file systems may need a moment to update their metadata after the copy has been closed
+    for (int i = 0; i < COPY_SIZE_CHECK_ATTEMPTS && srcSize != destSize; i++) {
+      try {
+        Thread.sleep(COPY_SIZE_CHECK_DELAY_MS);
+      }
+      catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IOException("Interrupted while verifying copied file '" + destFile + "'", e);
+      }
+      destSize = Files.size(destFile);
+    }
+
+    if (srcSize != destSize) {
+      throw new CopySizeMismatchException("Copied file '" + destFile + "' has " + destSize + " bytes, expected " + srcSize);
+    }
+  }
+
+  /**
+   * exception thrown when a copy completed but the destination file has a different size than the source file
+   */
+  private static class CopySizeMismatchException extends IOException {
+    private static final long serialVersionUID = 1L;
+
+    private CopySizeMismatchException(String message) {
+      super(message);
+    }
   }
 
   /**
@@ -1082,42 +1429,49 @@ public class Utils {
         return false;
       }
 
-      if (Files.isDirectory(file)) {
+      // single metadata read instead of separate isDirectory()/exists() round trips (SMB-performance)
+      BasicFileAttributes attrs = null;
+      try {
+        attrs = Files.readAttributes(file, BasicFileAttributes.class);
+      }
+      catch (NoSuchFileException | NotDirectoryException e) {
+        // this file is no more here - just return "true"
+        return true;
+      }
+      catch (IOException e) {
+        // attributes not determinable; the old exists() check treated this as "file is there" and let the move fail later on
+        LOGGER.warn("Could not get attributes for '{}' - '{}' [{}]", file, e.getMessage(), e.getClass().getSimpleName());
+      }
+      if (attrs != null && attrs.isDirectory()) {
         LOGGER.warn("Could not delete file '{}': file is a directory!", file);
         return false;
       }
 
-      // check if the file exists; if it does not exist anymore we won't need to delete it ;)
-      if (!Files.exists(file)) {
-        // this file is no more here - just return "true"
-        return true;
-      }
-
-      // create backup folder
+      // create backup folder (verified only once per datasource & session to save round trips on remote filesystems)
       Path backup = Paths.get(ds.toAbsolutePath().toString(), Constants.DS_TRASH_FOLDER);
-      try {
-        if (!Files.exists(backup)) {
+      if (VERIFIED_TRASH_ROOTS.add(ds.toAbsolutePath().toString())) {
+        try {
           Files.createDirectories(backup);
-        }
-        if (!Files.exists(backup.resolve(".nomedia"))) {
           Files.createFile(backup.resolve(".nomedia"));
         }
-      }
-      catch (AccessDeniedException e) {
-        // propagate to UI by logging with error
-        LOGGER.error("ACCESS DENIED (create folder) for '{}' - '{}' [{}]", backup, e.getMessage(), e.getClass().getSimpleName());
-      }
-      catch (Exception e) {
-        // ignore
+        catch (FileAlreadyExistsException e) {
+          // the .nomedia marker is already there - all good
+        }
+        catch (AccessDeniedException e) {
+          // propagate to UI by logging with error
+          LOGGER.error("ACCESS DENIED (create folder) for '{}' - '{}' [{}]", backup, e.getMessage(), e.getClass().getSimpleName());
+        }
+        catch (Exception e) {
+          // ignore
+        }
       }
 
       // backup
       try {
         // create path
         backup = Paths.get(ds.toAbsolutePath().toString(), Constants.DS_TRASH_FOLDER, ds.relativize(file).toString());
-        if (!Files.exists(backup.getParent())) {
-          Files.createDirectories(backup.getParent());
-        }
+        // idempotent; no separate exists() check needed
+        Files.createDirectories(backup.getParent());
         // overwrite backup file by deletion prior
         Files.deleteIfExists(backup);
         return moveFileSafe(file, backup);
@@ -1397,17 +1751,17 @@ public class Utils {
    * <b>does overwrite already existing file from today!</b>
    *
    * @param file
-   *          the file to backup
+   *          the file to back up
    */
   public static void createBackupFile(Path file) {
-    createBackupFile(file, true);
+    createBackupFile(file, false);
   }
 
   /**
    * creates a zipped backup of file in backup folder with yyyy-MM-dd timestamp
    *
    * @param file
-   *          the file to backup
+   *          the file to back up
    * @param overwrite
    *          if file is already there, ignore that and overwrite with new copy
    */
@@ -1629,6 +1983,29 @@ public class Utils {
       LOGGER.error("ACCESS DENIED (delete empty directories) for '{}' - '{}' [{}]", dir, e.getMessage(), e.getClass().getSimpleName());
       // re-trow
       throw e;
+    }
+  }
+
+  /**
+   * deletes the given folders if they are empty.<br>
+   * done once per distinct folder (instead of once per cleaned-up file) to save expensive directory listings on remote filesystems (e.g. SMB on
+   * Windows)
+   *
+   * @param folders
+   *          the affected folders (deduplicated by the caller's set)
+   */
+  public static void deleteEmptyFolders(Collection<Path> folders) {
+    for (Path folder : folders) {
+      try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(folder)) {
+        if (!directoryStream.iterator().hasNext()) {
+          // no iterator = empty
+          LOGGER.debug("Deleting empty Directory {}", folder);
+          Files.delete(folder); // do not use recursive here
+        }
+      }
+      catch (IOException e) {
+        LOGGER.error("Error in cleanup of '{}' - '{}'", folder, e.getMessage());
+      }
     }
   }
 

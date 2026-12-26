@@ -23,6 +23,7 @@ import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.tinymediamanager.ReleaseInfo;
 import org.tinymediamanager.core.MediaFileHelper;
 import org.tinymediamanager.core.Message;
 import org.tinymediamanager.core.MessageManager;
@@ -103,6 +104,8 @@ public class TraktTv implements TmmFeature {
             return builder.build();
           }
         };
+        // trakt requires an application specific user agent
+        api.userAgent("tinyMediaManager/" + ReleaseInfo.getVersion());
       }
       catch (Exception e) {
         LOGGER.debug("could not initialize the Trakt.tv API - '{}'", e.getMessage());
@@ -242,10 +245,27 @@ public class TraktTv implements TmmFeature {
 
   /**
    * do we have values for user/pass/api?!
+   *
+   * @return true/false if trakt could be called
+   */
+  public boolean isEnabled() {
+    if (!isFeatureEnabled()) {
+      return false;
+    }
+
+    if (StringUtils.isNoneBlank(getAccessToken(), getRefreshToken())) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * do we have values for user/pass/api?!
    * 
    * @return true/false if trakt could be called
    */
-  private boolean isEnabled() {
+  private boolean isEnabledInternal() {
     if (!isFeatureEnabled()) {
       LOGGER.warn("Trakt.tv feature not enabled!");
       return false;
@@ -316,7 +336,7 @@ public class TraktTv implements TmmFeature {
   public void getPersonalLists() throws ScrapeException {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -328,7 +348,7 @@ public class TraktTv implements TmmFeature {
       for (TraktList list : lists) {
         System.out.println(list.name);
 
-        List<ListEntry> details = executeCall(api.users().listItems(UserSlug.ME, Integer.toString(list.ids.trakt), Extended.METADATA));
+        List<ListEntry> details = executeCall(api.users().listItems(UserSlug.ME, String.valueOf(list.ids.trakt), Extended.METADATA));
         for (ListEntry detail : details) {
           System.out.println(detail.id);
         }
@@ -356,7 +376,7 @@ public class TraktTv implements TmmFeature {
   public void syncTraktMovieCollection(List<Movie> moviesInTmm) throws ScrapeException {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -371,7 +391,7 @@ public class TraktTv implements TmmFeature {
   public void syncTraktMovieWatched(List<Movie> moviesInTmm) throws ScrapeException {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -385,7 +405,7 @@ public class TraktTv implements TmmFeature {
   public void syncTraktMovieRating(List<Movie> moviesInTmm) throws ScrapeException {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -398,7 +418,7 @@ public class TraktTv implements TmmFeature {
   public void removeFromTraktMovieCollection(List<Movie> moviesInTmm) throws ScrapeException {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -411,7 +431,7 @@ public class TraktTv implements TmmFeature {
   public void removeFromTraktMovieWatched(List<Movie> moviesInTmm) throws ScrapeException {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -425,7 +445,7 @@ public class TraktTv implements TmmFeature {
   void clearTraktMovies() throws Exception {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -448,7 +468,7 @@ public class TraktTv implements TmmFeature {
   public void syncTraktTvShowCollection(List<TvShow> tvShowsInTmm) throws Exception {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -458,7 +478,7 @@ public class TraktTv implements TmmFeature {
   public void syncTraktTvShowWatched(List<TvShow> tvShowsInTmm) throws Exception {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -468,7 +488,7 @@ public class TraktTv implements TmmFeature {
   public void syncTraktTvShowRating(List<TvShow> tvShowsInTmm) throws Exception {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -478,7 +498,7 @@ public class TraktTv implements TmmFeature {
   public void removeFromTraktTvShowCollection(List<TvShow> tvShowsInTmm) throws Exception {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -488,7 +508,7 @@ public class TraktTv implements TmmFeature {
   public void removeFromTraktTvShowWatched(List<TvShow> tvShowsInTmm) throws Exception {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 
@@ -502,7 +522,7 @@ public class TraktTv implements TmmFeature {
   public void clearTraktTvShows() throws Exception {
     initAPI();
 
-    if (!isEnabled()) {
+    if (!isEnabledInternal()) {
       return;
     }
 

@@ -502,14 +502,12 @@ public class MovieNfoParser {
 
           for (Element setChild : child.children()) {
             switch (setChild.tagName()) {
-              case "name":
-              case "setname":
+              case "name", "setname":
                 tmp.name = setChild.ownText();
                 break;
 
-              case "overview":
-              case "setdescription":
-                tmp.overview = setChild.ownText();
+              case "overview", "setdescription":
+                tmp.overview = setChild.wholeText();
                 break;
 
               default:
@@ -805,6 +803,7 @@ public class MovieNfoParser {
     supportedElements.add("ids");
     supportedElements.add("tmdbcollectionid"); // add the lowercase variant to supported elements, since we have an LC contains check
     supportedElements.add("tmdbCollectionId"); // but write the camelCase
+    supportedElements.add("collectionnumber");
     supportedElements.add("uniqueid");
 
     // id tag & check against imdb pattern (otherwise we cannot say for which provider this id is)
@@ -901,7 +900,18 @@ public class MovieNfoParser {
     element = getSingleElement(root, "tmdbCollectionId");
     if (element != null) {
       try {
-        ids.put(MediaMetadata.TMDB_SET, MetadataUtil.parseInt(element.ownText()));
+        ids.putIfAbsent(MediaMetadata.TMDB_SET, MetadataUtil.parseInt(element.ownText()));
+      }
+      catch (NumberFormatException ignored) {
+        // just ignore
+      }
+    }
+
+    // Jellyfin style: <collectionnumber>123</collectionnumber>
+    element = getSingleElement(root, "collectionnumber");
+    if (element != null) {
+      try {
+        ids.putIfAbsent(MediaMetadata.TMDB_SET, MetadataUtil.parseInt(element.ownText()));
       }
       catch (NumberFormatException ignored) {
         // just ignore
@@ -1619,10 +1629,20 @@ public class MovieNfoParser {
    */
   private Void parseEdition() {
     supportedElements.add("edition");
+    // Kodi edition tags
+    supportedElements.add("videoassettitle");
+    supportedElements.add("hasvideoversions");
 
     Element element = getSingleElement(root, "edition");
     if (element != null && StringUtils.isNotBlank(element.ownText())) {
       edition = MovieEdition.getMovieEditionStrict(element.ownText());
+    }
+
+    if (edition == MovieEdition.NONE) {
+      element = getSingleElement(root, "videoassettitle");
+      if (element != null && StringUtils.isNotBlank(element.ownText())) {
+        edition = MovieEdition.getMovieEdition(element.ownText());
+      }
     }
 
     return null;
@@ -1649,7 +1669,7 @@ public class MovieNfoParser {
 
     Element element = getSingleElement(root, "user_note");
     if (element != null) {
-      userNote = element.ownText();
+      userNote = element.wholeText();
     }
     return null;
   }
@@ -1932,12 +1952,12 @@ public class MovieNfoParser {
 
     // movieset; since (at least) Emby is able to provide more sets, we need to take sure to use the _best_ possible set
     // for Emby this is the one with a "tmdbcolid" provided
-    Set set = sets.stream().filter(entry -> entry.tmdbId > 0).findFirst().orElse(null);
+    Set set = sets.stream().filter(entry -> StringUtils.isNotBlank(entry.name) && entry.tmdbId > 0).findFirst().orElse(null);
     if (set == null) {
-      // no one with a tmdbcolid? just use the first one
-      set = sets.stream().findFirst().orElse(null);
+      // no one with a tmdbcolid? just use the first one with a name
+      set = sets.stream().filter(entry -> StringUtils.isNotBlank(entry.name)).findFirst().orElse(null);
     }
-    if (set != null && StringUtils.isNotEmpty(set.name)) {
+    if (set != null && StringUtils.isNotBlank(set.name)) {
       // search for that movieset
       MovieList movieList = MovieModuleManager.getInstance().getMovieList();
 

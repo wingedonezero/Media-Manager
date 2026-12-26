@@ -36,7 +36,7 @@ import org.tinymediamanager.scraper.interfaces.IMediaProvider;
 import org.tinymediamanager.scraper.interfaces.IRatingProvider;
 import org.tinymediamanager.scraper.mdblist.entities.MdbMediaEntity;
 import org.tinymediamanager.scraper.mdblist.entities.MdbRating;
-
+import okhttp3.ResponseBody;
 import retrofit2.Response;
 
 /**
@@ -45,17 +45,17 @@ import retrofit2.Response;
  * @author Myron Boyle
  */
 public final class MdbListMetadataProvider implements IMediaProvider, IRatingProvider {
-  public static final String        ID     = "mdblist";
-  private static final Logger       LOGGER = LoggerFactory.getLogger(MdbListMetadataProvider.class);
+  public static final String      ID     = "mdblist";
+  private static final Logger     LOGGER = LoggerFactory.getLogger(MdbListMetadataProvider.class);
 
-  protected final MediaProviderInfo providerInfo;
-  protected MdbListController       controller;
+  private final MediaProviderInfo providerInfo;
+  private MdbListController       controller;
 
   public MdbListMetadataProvider() {
     providerInfo = createMediaProviderInfo();
   }
 
-  protected MediaProviderInfo createMediaProviderInfo() {
+  private MediaProviderInfo createMediaProviderInfo() {
     return new MediaProviderInfo(ID, "", "mdblist.com",
         "MDBLIst - The Ultimate Dynamic List Manager<br><br>mdblist.com is your go-to tool for creating dynamic, auto-updating movie and show lists tailored to your preferences. Seamlessly integrated with Stremio, it combines the power of multiple rating platforms like IMDb, TMDb, Letterboxd, Rotten Tomatoes, Metacritic, MyAnimeList, and RogerEbert. Whether you’re building a watchlist, tracking ratings, or syncing your library progress, mdblist.com makes it effortless.",
         MdbListMetadataProvider.class.getResource("/org/tinymediamanager/scraper/mdblist.png"));
@@ -66,7 +66,7 @@ public final class MdbListMetadataProvider implements IMediaProvider, IRatingPro
     return isFeatureEnabled() && isApiKeyAvailable(Settings.getInstance().getMdbListApiKey());
   }
 
-  protected synchronized void initAPI() throws ScrapeException {
+  private synchronized void initAPI() throws ScrapeException {
     if (controller == null) {
       if (!isActive()) {
         throw new ScrapeException(new FeatureNotEnabledException(this));
@@ -110,8 +110,10 @@ public final class MdbListMetadataProvider implements IMediaProvider, IRatingPro
         response = controller.getMediaEntity(entry.getKey(), mediaType, entry.getValue().toString()).execute();
         if (!response.isSuccessful()) {
           String message = "";
-          try {
-            message = response.errorBody().string();
+          try (ResponseBody errorBody = response.errorBody()) {
+            if (errorBody != null) {
+              message = errorBody.string();
+            }
           }
           catch (IOException e) {
             // ignore
@@ -144,7 +146,7 @@ public final class MdbListMetadataProvider implements IMediaProvider, IRatingPro
       // remap rating sources
       switch (rating.source.toLowerCase(Locale.ROOT)) {
         case "tomatoes" -> ratingSource = "tomatometerallcritics";
-        case "audience", "popcorn" -> ratingSource = "tomatometeravgcritics";
+        case "audience", "popcorn" -> ratingSource = "tomatometerallaudience";
         default -> ratingSource = rating.source;
       }
 

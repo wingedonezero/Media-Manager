@@ -15,7 +15,22 @@
  */
 package org.tinymediamanager.core.movie;
 
-import static org.tinymediamanager.core.movie.MovieSettings.DEFAULT_RENAMER_FILE_PATTERN;
+import com.floreysoft.jmte.NamedRenderer;
+import com.floreysoft.jmte.RenderFormatInfo;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.tinymediamanager.core.ImageUtils;
+import org.tinymediamanager.core.MediaEntityExporter;
+import org.tinymediamanager.core.MediaFileType;
+import org.tinymediamanager.core.Utils;
+import org.tinymediamanager.core.entities.MediaEntity;
+import org.tinymediamanager.core.entities.MediaFile;
+import org.tinymediamanager.core.jmte.RegexpProcessor;
+import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.entities.MovieSet;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -32,22 +47,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.tinymediamanager.core.ImageUtils;
-import org.tinymediamanager.core.MediaEntityExporter;
-import org.tinymediamanager.core.MediaFileType;
-import org.tinymediamanager.core.Utils;
-import org.tinymediamanager.core.entities.MediaEntity;
-import org.tinymediamanager.core.entities.MediaFile;
-import org.tinymediamanager.core.jmte.RegexpProcessor;
-import org.tinymediamanager.core.movie.entities.Movie;
-import org.tinymediamanager.core.movie.entities.MovieSet;
-
-import com.floreysoft.jmte.NamedRenderer;
-import com.floreysoft.jmte.RenderFormatInfo;
+import static org.tinymediamanager.core.movie.MovieSettings.DEFAULT_RENAMER_FILE_PATTERN;
 
 /**
  * This class exports a list of movie sets to various formats according to templates.
@@ -122,40 +122,46 @@ public class MovieSetExporter extends MediaEntityExporter {
 
         MovieSet movieSet = (MovieSet) me;
 
-        // create a movie set
-        Path movieSetDir = exportDir.resolve(getFilename(movieSet));
         try {
-          Files.createDirectory(movieSetDir);
-        }
-        catch (FileAlreadyExistsException e) {
-          LOGGER.debug("Folder already exists...");
-        }
+          // create a movie set
+          Path movieSetDir = exportDir.resolve(getFilename(movieSet));
+          try {
+            Files.createDirectory(movieSetDir);
+          }
+          catch (FileAlreadyExistsException e) {
+            LOGGER.debug("Folder already exists...");
+          }
 
-        Path detailsExportFile = movieSetDir.resolve("movieset." + fileExtension);
-        root = new HashMap<>();
-        root.put("movieSet", movieSet);
+          Path detailsExportFile = movieSetDir.resolve("movieset." + fileExtension);
+          root = new HashMap<>();
+          root.put("movieSet", movieSet);
 
-        output = engine.transform(detailTemplate, root);
-        Utils.writeStringToFile(detailsExportFile, output);
+          output = engine.transform(detailTemplate, root);
+          Utils.writeStringToFile(detailsExportFile, output);
 
-        if (StringUtils.isNotBlank(movieTemplate)) {
-          for (Movie movie : movieSet.getMovies()) {
-            if (cancel) {
-              return;
-            }
+          if (StringUtils.isNotBlank(movieTemplate)) {
+            for (Movie movie : movieSet.getMovies()) {
+              if (cancel) {
+                return;
+              }
 
-            List<MediaFile> mfs = movie.getMediaFiles(MediaFileType.VIDEO);
-            if (!mfs.isEmpty()) {
-              String movieFileName = getFilename(movie) + "." + fileExtension;
-              Path episodeExportFile = movieSetDir.resolve(movieFileName);
+              List<MediaFile> mfs = movie.getMediaFiles(MediaFileType.VIDEO);
+              if (!mfs.isEmpty()) {
+                String movieFileName = getFilename(movie) + "." + fileExtension;
+                Path episodeExportFile = movieSetDir.resolve(movieFileName);
 
-              root = new HashMap<>();
-              root.put("movie", movie);
+                root = new HashMap<>();
+                root.put("movie", movie);
 
-              output = engine.transform(movieTemplate, root);
-              Utils.writeStringToFile(episodeExportFile, output);
+                output = engine.transform(movieTemplate, root);
+                Utils.writeStringToFile(episodeExportFile, output);
+              }
             }
           }
+        }
+        catch (Exception e) {
+          // do not let a single faulty collection abort the whole export
+          LOGGER.error("Could not export movie set '{}' - '{}'", movieSet.getTitle(), e.getMessage());
         }
       }
     }
@@ -185,12 +191,31 @@ public class MovieSetExporter extends MediaEntityExporter {
 
   private static String getFilename(MediaEntity entity) {
     if (entity instanceof MovieSet movieSet) {
-      return movieSet.getTitle();
+      return getMovieSetFilename(movieSet);
     }
     if (entity instanceof Movie movie) {
       return getMovieFilename(movie);
     }
     return "";
+  }
+
+  private static String getMovieSetFilename(MovieSet movieSet) {
+    // the set title is used as the export folder name - strip illegal filesystem characters (e.g. ':')
+    String filename = MovieRenamer.replaceInvalidCharacters(movieSet.getTitle(),
+        MovieModuleManager.getInstance().getSettings().getDefaultRenamerProfile());
+
+    // also remove illegal path separators ('/' and '\'), otherwise 'resolve()' would create a nested path
+    filename = MovieRenamer.replacePathSeparators(filename);
+
+    // replace multiple spaces with a single one and strip
+    filename = filename.replaceAll(" +", " ").strip();
+
+    if (StringUtils.isNotBlank(filename)) {
+      return filename;
+    }
+
+    // fallback (should not happen, but could)
+    return movieSet.getDbId().toString();
   }
 
   private static String getMovieFilename(Movie movie) {
@@ -226,18 +251,31 @@ public class MovieSetExporter extends MediaEntityExporter {
 
     @Override
     public Class<?>[] getSupportedClasses() {
-      return new Class[] { Movie.class };
+      return new Class[] { Movie.class, MovieSet.class };
     }
 
     @Override
     public String render(Object o, String pattern, Locale locale, Map<String, Object> model) {
+      Map<String, Object> parameters = new HashMap<>();
+      if (pattern != null) {
+        parameters = parseParameters(pattern);
+      }
+
       if (o instanceof Movie movie) {
-        Map<String, Object> parameters = new HashMap<>();
-        if (pattern != null) {
-          parameters = parseParameters(pattern);
+        String filename = getMovieFilename(movie);
+        if (parameters.get("escape") == Boolean.TRUE) {
+          try {
+            filename = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
+          }
+          catch (Exception e) {
+            LOGGER.debug("could not encode filename - '{}'", e.getMessage());
+          }
         }
 
-        String filename = getMovieFilename(movie);
+        return filename;
+      }
+      else if (o instanceof MovieSet movieSet) {
+        String filename = getMovieSetFilename(movieSet);
         if (parameters.get("escape") == Boolean.TRUE) {
           try {
             filename = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");

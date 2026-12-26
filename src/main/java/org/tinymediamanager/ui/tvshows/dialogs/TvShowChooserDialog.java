@@ -15,64 +15,12 @@
  */
 package org.tinymediamanager.ui.tvshows.dialogs;
 
-import static ca.odell.glazedlists.gui.AbstractTableComparatorChooser.SINGLE_COLUMN;
-import static java.util.Locale.ROOT;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.BACKGROUND;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.BANNER;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.CHARACTERART;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.CLEARART;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.CLEARLOGO;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.KEYART;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.POSTER;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.SQUAREART;
-import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.THUMB;
-
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Toolkit;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.beans.PropertyChangeListener;
-import java.io.InterruptedIOException;
-import java.text.Collator;
-import java.text.RuleBasedCollator;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
-import javax.swing.AbstractAction;
-import javax.swing.DefaultComboBoxModel;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JProgressBar;
-import javax.swing.JScrollPane;
-import javax.swing.JSeparator;
-import javax.swing.JSplitPane;
-import javax.swing.JTable;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.KeyStroke;
-import javax.swing.ListSelectionModel;
-import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
-
+import ca.odell.glazedlists.BasicEventList;
+import ca.odell.glazedlists.GlazedLists;
+import ca.odell.glazedlists.ObservableElementList;
+import ca.odell.glazedlists.SortedList;
+import ca.odell.glazedlists.swing.TableComparatorChooser;
+import net.miginfocom.swing.MigLayout;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -132,12 +80,62 @@ import org.tinymediamanager.ui.renderer.IntegerTableCellRenderer;
 import org.tinymediamanager.ui.renderer.RightAlignTableCellRenderer;
 import org.tinymediamanager.ui.tvshows.TvShowChooserModel;
 
-import ca.odell.glazedlists.BasicEventList;
-import ca.odell.glazedlists.GlazedLists;
-import ca.odell.glazedlists.ObservableElementList;
-import ca.odell.glazedlists.SortedList;
-import ca.odell.glazedlists.swing.TableComparatorChooser;
-import net.miginfocom.swing.MigLayout;
+import javax.swing.AbstractAction;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
+import javax.swing.JSplitPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.beans.PropertyChangeListener;
+import java.io.InterruptedIOException;
+import java.text.Collator;
+import java.text.RuleBasedCollator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import static ca.odell.glazedlists.gui.AbstractTableComparatorChooser.SINGLE_COLUMN;
+import static java.util.Locale.ROOT;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.BACKGROUND;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.BANNER;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.CHARACTERART;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.CLEARART;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.CLEARLOGO;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.KEYART;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.POSTER;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.SQUAREART;
+import static org.tinymediamanager.scraper.entities.MediaArtwork.MediaArtworkType.THUMB;
 
 /**
  * The Class TvShowChooserDialog.
@@ -187,6 +185,7 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
   private final ScraperMetadataConfigCheckComboBox<TvShowScraperMetadataConfig>        cbTvShowScraperConfig;
   private final ScraperMetadataConfigCheckComboBox<TvShowEpisodeScraperMetadataConfig> cbEpisodeScraperConfig;
   private final JCheckBox                                                              chckbxDoNotOverwrite;
+  private final JCheckBox                                                              chckbxForceOverwrite;
 
   private JTextField                                                                   textFieldSearchString;
 
@@ -394,7 +393,11 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
       {
         chckbxDoNotOverwrite = new JHintCheckBox(TmmResourceBundle.getString("message.scrape.donotoverwrite"));
         chckbxDoNotOverwrite.setToolTipText(TmmResourceBundle.getString("message.scrape.donotoverwrite.desc"));
-        panelScraperConfig.add(chckbxDoNotOverwrite, "cell 0 3 2 1");
+        panelScraperConfig.add(chckbxDoNotOverwrite, "flowx,cell 0 3 2 1");
+
+        chckbxForceOverwrite = new JHintCheckBox(TmmResourceBundle.getString("message.scrape.forceoverwrite"));
+        chckbxForceOverwrite.setToolTipText(TmmResourceBundle.getString("message.scrape.forceoverwrite.desc"));
+        panelScraperConfig.add(chckbxForceOverwrite, "cell 0 3 2 1");
       }
     }
     {
@@ -550,11 +553,22 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
       cbTvShowScraperConfig.setSelectedItems(TvShowModuleManager.getInstance().getSettings().getTvShowScraperMetadataConfig());
       cbEpisodeScraperConfig.setSelectedItems(TvShowModuleManager.getInstance().getSettings().getEpisodeScraperMetadataConfig());
       chckbxDoNotOverwrite.setSelected(TvShowModuleManager.getInstance().getSettings().isDoNotOverwriteExistingData());
+      chckbxForceOverwrite.setSelected(TvShowModuleManager.getInstance().getSettings().isForceOverwrite());
+      chckbxDoNotOverwrite.addItemListener(e -> updateForceOverwriteState());
+      updateForceOverwriteState();
 
       lblPath.setText(tvShowToScrape.getPathNIO().toString());
       textFieldSearchString.setText(tvShowToScrape.getTitle());
       // initial search with IDs
       searchTvShow(textFieldSearchString.getText(), true);
+    }
+  }
+
+  private void updateForceOverwriteState() {
+    boolean doNotOverwrite = chckbxDoNotOverwrite.isSelected();
+    chckbxForceOverwrite.setEnabled(!doNotOverwrite);
+    if (doNotOverwrite) {
+      chckbxForceOverwrite.setSelected(false);
     }
   }
 
@@ -574,6 +588,7 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
           List<TvShowScraperMetadataConfig> tvShowScraperMetadataConfig = cbTvShowScraperConfig.getSelectedItems();
           List<TvShowEpisodeScraperMetadataConfig> episodeScraperMetadataConfig = cbEpisodeScraperConfig.getSelectedItems();
           boolean overwrite = !chckbxDoNotOverwrite.isSelected();
+          boolean forceOverwrite = overwrite && chckbxForceOverwrite.isSelected();
 
           MediaMetadata md = model.getMetadata();
 
@@ -648,13 +663,14 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
                     ratingMediaMetadata.addRating(rating);
                   }
                 }
-                tvShowToScrape.setMetadata(ratingMediaMetadata, Collections.singletonList(TvShowScraperMetadataConfig.RATING), overwrite);
+                tvShowToScrape.setMetadata(ratingMediaMetadata, Collections.singletonList(TvShowScraperMetadataConfig.RATING), overwrite,
+                    forceOverwrite);
               }
             });
           }
 
           // set scraped metadata
-          tvShowToScrape.setMetadata(md, tvShowScraperMetadataConfig, overwrite);
+          tvShowToScrape.setMetadata(md, tvShowScraperMetadataConfig, overwrite, forceOverwrite);
           tvShowToScrape.setLastScraperId(model.getMediaScraper().getId());
           tvShowToScrape.setLastScrapeLanguage(model.getLanguage().name());
 
@@ -696,7 +712,7 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
               scrapeOptions.setLanguage(model.getLanguage());
               scrapeOptions.setEpisodeGroup(desiredEpisodeGroup);
 
-              model.addTask(new TvShowEpisodeScrapeTask(episodesToScrape, scrapeOptions, episodeScraperMetadataConfig, overwrite));
+              model.addTask(new TvShowEpisodeScrapeTask(episodesToScrape, scrapeOptions, episodeScraperMetadataConfig, overwrite, forceOverwrite));
             }
           }
 
@@ -954,7 +970,8 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
     ids.put("tvShowSeason", season.getSeason());
 
     List<MediaArtwork> filteredArtwork = artwork.stream().filter(mediaArtwork -> mediaArtwork.getType() == imageType).toList();
-    if (filteredArtwork.isEmpty()) {
+      boolean includeTvShowArtwork = TvShowModuleManager.getInstance().getSettings().isSeasonArtworkIncludeTvShowArtwork();
+      if (filteredArtwork.isEmpty() && !includeTvShowArtwork) {
       // clear previous artwork url
       season.setArtworkUrl("", MediaFileType.getMediaFileType(imageType));
     }
@@ -962,9 +979,12 @@ public class TvShowChooserDialog extends TmmDialog implements ActionListener {
       String imageUrl = ImageChooserDialog.chooseImage(this, ids, imageType, artworkScrapers, MediaType.TV_SHOW,
           tvShowToScrape.getPathNIO().toAbsolutePath().toString());
 
-      season.setArtworkUrl(imageUrl, MediaFileType.getMediaFileType(imageType));
       if (StringUtils.isNotBlank(imageUrl)) {
+          season.setArtworkUrl(imageUrl, MediaFileType.getMediaFileType(imageType));
         TvShowArtworkHelper.downloadSeasonArtwork(season, MediaFileType.getMediaFileType(imageType));
+      } else if (!filteredArtwork.isEmpty()) {
+          // clear previous artwork url
+          season.setArtworkUrl("", MediaFileType.getMediaFileType(imageType));
       }
     }
   }

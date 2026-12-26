@@ -15,37 +15,10 @@
  */
 package org.tinymediamanager.core.movie;
 
-import static org.tinymediamanager.core.bus.EventBus.TOPIC_MOVIES;
-import static org.tinymediamanager.core.bus.EventBus.TOPIC_MOVIES_UI;
-import static org.tinymediamanager.core.bus.EventBus.TOPIC_MOVIE_SETS;
-
-import java.beans.PropertyChangeListener;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.locks.ReadWriteLock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-
+import ca.odell.glazedlists.BasicEventList;
+import ca.odell.glazedlists.GlazedLists;
+import ca.odell.glazedlists.ObservableElementList;
+import com.fasterxml.jackson.databind.ObjectReader;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.SystemUtils;
@@ -73,6 +46,7 @@ import org.tinymediamanager.core.entities.MediaGenres;
 import org.tinymediamanager.core.entities.MediaSource;
 import org.tinymediamanager.core.movie.entities.Movie;
 import org.tinymediamanager.core.movie.entities.MovieSet;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
 import org.tinymediamanager.core.movie.tasks.MovieUpdateDatasourceTask;
 import org.tinymediamanager.core.threading.TmmTaskManager;
 import org.tinymediamanager.core.tvshow.TvShowModuleManager;
@@ -84,16 +58,43 @@ import org.tinymediamanager.scraper.entities.MediaCertification;
 import org.tinymediamanager.scraper.entities.MediaLanguages;
 import org.tinymediamanager.scraper.exceptions.ScrapeException;
 import org.tinymediamanager.scraper.interfaces.IMovieMetadataProvider;
+import org.tinymediamanager.scraper.util.CollectionUtils;
 import org.tinymediamanager.scraper.util.ListUtils;
 import org.tinymediamanager.scraper.util.MediaIdUtil;
 import org.tinymediamanager.scraper.util.MetadataUtil;
 import org.tinymediamanager.scraper.util.StrgUtils;
 
-import com.fasterxml.jackson.databind.ObjectReader;
+import java.beans.PropertyChangeListener;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
-import ca.odell.glazedlists.BasicEventList;
-import ca.odell.glazedlists.GlazedLists;
-import ca.odell.glazedlists.ObservableElementList;
+import static org.tinymediamanager.core.bus.EventBus.TOPIC_MOVIES;
+import static org.tinymediamanager.core.bus.EventBus.TOPIC_MOVIES_UI;
+import static org.tinymediamanager.core.bus.EventBus.TOPIC_MOVIE_SETS;
 
 /**
  * The Class MovieList.
@@ -123,6 +124,7 @@ public final class MovieList extends AbstractModelObject {
   private final CopyOnWriteArrayList<String>             decadesInMovies;
   private final CopyOnWriteArrayList<String>             hdrFormatInMovies;
   private final CopyOnWriteArrayList<String>             audioTitlesInMovies;
+  private final CopyOnWriteArrayList<String>             subtitleTitlesInMovies;
   private final CopyOnWriteArrayList<String>             subtitleFormatsInMovies;
 
   /**
@@ -166,6 +168,7 @@ public final class MovieList extends AbstractModelObject {
     decadesInMovies = new CopyOnWriteArrayList<>();
     hdrFormatInMovies = new CopyOnWriteArrayList<>();
     audioTitlesInMovies = new CopyOnWriteArrayList<>();
+    subtitleTitlesInMovies = new CopyOnWriteArrayList<>();
     subtitleFormatsInMovies = new CopyOnWriteArrayList<>();
 
     EventBus.registerListener(EventBus.TOPIC_MOVIES, event -> {
@@ -810,15 +813,74 @@ public final class MovieList extends AbstractModelObject {
       return;
     }
 
-    // build up lookup maps for a faster MMD comparison
     Map<String, List<Movie>> moviePathMap = new HashMap<>();
+    Map<String, List<Movie>> subMoviePathMap = new HashMap<>();
+    buildMMDLookupMaps(moviePathMap, subMoviePathMap);
+
+    LOGGER.debug("re-evaluating MMD for {} movies...", movieList.size());
+    for (Movie movie : movieList) {
+      reevaluateMMD(movie, moviePathMap, subMoviePathMap);
+    }
+  }
+
+  /**
+   * Re-evaluate the MMD flag of movies which could have been affected by moved/renamed media files. Only movies in a touched folder itself, or in one
+   * of its parent folders, can change their MMD state (since only their "movies within my subtree" count is altered by such operations).
+   *
+   * @param touchedFolders
+   *          all folders which have been touched (source AND destination folders of renames, for example)
+   */
+  public void reevaluateMMDForFolders(Collection<Path> touchedFolders) {
+    if (ListUtils.isEmpty(movieList) || CollectionUtils.isEmpty(touchedFolders)) {
+      return;
+    }
+
+    Map<String, List<Movie>> moviePathMap = new HashMap<>();
+    Map<String, List<Movie>> subMoviePathMap = new HashMap<>();
+    buildMMDLookupMaps(moviePathMap, subMoviePathMap);
+
+    // movies in the touched folders, or in any parent folder of them, are the only possible candidates;
+    // the same movie can be hit multiple times while walking the parent chains, so it must be de-duplicated -
+    // intentionally by object identity (not a value-based HashSet) here:
+    // - Movie#equals/hashCode are value-based (path + main video file), which is exactly what the triggering
+    // rename operation has just changed, so two distinct movies could falsely collapse into one and their stale
+    // flags would never get re-checked
+    // - all candidates come from the single canonical movieList, so identity is the precise semantics needed:
+    // "evaluate every distinct movie object exactly once"
+    // - and it avoids the cost of Movie#hashCode, which re-computes getMainVideoFile() on every call
+    Set<Movie> affectedMovies = Collections.newSetFromMap(new IdentityHashMap<>());
+    for (Path touchedFolder : touchedFolders) {
+      Path path = touchedFolder.toAbsolutePath();
+      while (path != null) {
+        List<Movie> moviesForPath = moviePathMap.get(path.toString());
+        if (moviesForPath != null) {
+          affectedMovies.addAll(moviesForPath);
+        }
+        path = path.getParent();
+      }
+    }
+
+    LOGGER.debug("re-evaluating MMD for {} affected movies ({} folders touched)...", affectedMovies.size(), touchedFolders.size());
+    for (Movie movie : affectedMovies) {
+      reevaluateMMD(movie, moviePathMap, subMoviePathMap);
+    }
+  }
+
+  /**
+   * Build up lookup maps for a faster MMD comparison
+   * 
+   * @param moviePathMap
+   *          gets filled with all movies per absolute folder path
+   * @param subMoviePathMap
+   *          gets filled with all movies per absolute folder path, including all parent paths up to the datasource
+   */
+  private void buildMMDLookupMaps(Map<String, List<Movie>> moviePathMap, Map<String, List<Movie>> subMoviePathMap) {
     for (Movie movie : movieList) {
       String path = movie.getPathNIO().toAbsolutePath().toString();
       List<Movie> moviesForPath = moviePathMap.computeIfAbsent(path, k -> new ArrayList<>());
       moviesForPath.add(movie);
     }
 
-    Map<String, List<Movie>> subMoviePathMap = new HashMap<>();
     for (Movie movie : movieList) {
       Path datasource = Paths.get(movie.getDataSource());
 
@@ -834,53 +896,55 @@ public final class MovieList extends AbstractModelObject {
         path = path.getParent();
       } while (path != null);
     }
+  }
 
-    LOGGER.debug("re-evaluating MMD for {} movies...", movieList.size());
-    for (Movie movie : movieList) {
-      boolean old = movie.isMultiMovieDir();
+  /**
+   * Re-evaluate the MMD flag of a single movie against the pre-built lookup maps
+   */
+  private void reevaluateMMD(Movie movie, Map<String, List<Movie>> moviePathMap, Map<String, List<Movie>> subMoviePathMap) {
+    boolean old = movie.isMultiMovieDir();
 
-      // imagine a structure like
-      // movies/bla/bla.mkv
-      // movies/bla/blubb/blubb.mkv
-      // both would be single (not MMD) file, although the parent MUST be a MMD!
-      // so get all sub movies within path (some levels deeper)
-      if (!movie.getPathNIO().equals(Paths.get(movie.getDataSource()))) {
-        List<Movie> subMovies = subMoviePathMap.get(movie.getPathNIO().toAbsolutePath().toString());
-        if (subMovies.size() > 1) {
-          // there are some other movies down the path - it MUST be treated as MMD
+    // imagine a structure like
+    // movies/bla/bla.mkv
+    // movies/bla/blubb/blubb.mkv
+    // both would be single (not MMD) file, although the parent MUST be a MMD!
+    // so get all sub movies within path (some levels deeper)
+    if (!movie.getPathNIO().equals(Paths.get(movie.getDataSource()))) {
+      List<Movie> subMovies = subMoviePathMap.get(movie.getPathNIO().toAbsolutePath().toString());
+      if (subMovies.size() > 1) {
+        // there are some other movies down the path - it MUST be treated as MMD
+        movie.setMultiMovieDir(true);
+      }
+      else {
+        // no sub movies, but some in exact same folder? (including myself)
+        List<Movie> samePath = moviePathMap.get(movie.getPathNIO().toAbsolutePath().toString());
+        if (samePath.size() > 1) {
           movie.setMultiMovieDir(true);
         }
         else {
-          // no sub movies, but some in exact same folder? (including myself)
-          List<Movie> samePath = moviePathMap.get(movie.getPathNIO().toAbsolutePath().toString());
-          if (samePath.size() > 1) {
+          // so just me; check another variant - see UDS L840
+          if (movie.getPathNIO().getFileName().toString().matches(MovieUpdateDatasourceTask.FOLDER_STRUCTURE)
+              || MediaGenres.containsGenre(movie.getPathNIO().getFileName().toString())) {
             movie.setMultiMovieDir(true);
           }
           else {
-            // so just me; check another variant - see UDS L840
-            if (movie.getPathNIO().getFileName().toString().matches(MovieUpdateDatasourceTask.FOLDER_STRUCTURE)
-                || MediaGenres.containsGenre(movie.getPathNIO().getFileName().toString())) {
-              movie.setMultiMovieDir(true);
-            }
-            else {
-              // - no submovie
-              // - noone in same path
-              // - no genres/decade/alphanum folder
-              // -> we can now safely assume a single movie - phew :)
-              movie.setMultiMovieDir(false);
-            }
+            // - no submovie
+            // - noone in same path
+            // - no genres/decade/alphanum folder
+            // -> we can now safely assume a single movie - phew :)
+            movie.setMultiMovieDir(false);
           }
         }
       }
-      else {
-        // DS root
-        movie.setMultiMovieDir(true);
-      }
+    }
+    else {
+      // DS root
+      movie.setMultiMovieDir(true);
+    }
 
-      if (old != movie.isMultiMovieDir()) {
-        LOGGER.debug("Movie '{}' changed MMD {} -> {}", movie.getTitle(), old, movie.isMultiMovieDir());
-        movie.saveToDb();
-      }
+    if (old != movie.isMultiMovieDir()) {
+      LOGGER.debug("Movie '{}' changed MMD {} -> {}", movie.getTitle(), old, movie.isMultiMovieDir());
+      movie.saveToDb();
     }
   }
 
@@ -1334,6 +1398,7 @@ public final class MovieList extends AbstractModelObject {
     Set<String> hdrFormat = new HashSet<>();
     Set<String> audioTitles = new HashSet<>();
     Set<String> subtitleFormats = new HashSet<>();
+    Set<String> subtitleTitles = new HashSet<>();
 
     for (Movie movie : movies) {
 
@@ -1354,6 +1419,11 @@ public final class MovieList extends AbstractModelObject {
           if (!subtitle.getCodec().isEmpty()) {
             subtitleFormats.add(subtitle.getCodec());
           }
+        }
+
+        // subtitle titles
+        if (!mf.getSubtitleTitleList().isEmpty()) {
+          subtitleTitles.addAll(mf.getSubtitleTitleList());
         }
 
         if (mf.getType() == MediaFileType.VIDEO) {
@@ -1478,6 +1548,11 @@ public final class MovieList extends AbstractModelObject {
     if (ListUtils.addToCopyOnWriteArrayListIfAbsent(audioTitlesInMovies, audioTitles)) {
       EventBus.publishEvent(TOPIC_MOVIES_UI, Event.createUpdateEvent(instance));
     }
+
+    // subtitle titles
+    if (ListUtils.addToCopyOnWriteArrayListIfAbsent(subtitleTitlesInMovies, subtitleTitles)) {
+      EventBus.publishEvent(TOPIC_MOVIES_UI, Event.createUpdateEvent(instance));
+    }
   }
 
   /**
@@ -1573,6 +1648,10 @@ public final class MovieList extends AbstractModelObject {
     return Collections.unmodifiableList(audioTitlesInMovies);
   }
 
+  public List<String> getSubtitleTitlesInMovies() {
+    return Collections.unmodifiableList(subtitleTitlesInMovies);
+  }
+
   /**
    * Search duplicates.
    */
@@ -1586,15 +1665,20 @@ public final class MovieList extends AbstractModelObject {
       for (var entry : ids.entrySet()) {
         // only do the duplicate check on well known IDs (to prevent false positives from facebook, twitter, ... IDs)
         switch (entry.getKey().toLowerCase(Locale.ROOT)) {
-          case MediaMetadata.TMDB:
-          case MediaMetadata.IMDB:
-          case MediaMetadata.TVDB:
-          case MediaMetadata.TRAKT_TV:
-          case MediaMetadata.WIKIDATA:
-            break;
+          // MovieSet IDs - ignore
+          case "tmdbcol":
+          case "tmdbset":
+            // Social "IDs" (mostly urls), as they usually have the same value for a whole movie series
+          case "facebook":
+          case "instagram":
+          case "twitter":
+          case "tiktok":
+            // case "youtube":
+            continue;
 
           default:
-            continue;
+            // all other IDs are fine to check for duplicates
+            break;
         }
 
         if (entry.getValue() == null || StringUtils.isBlank(entry.getValue().toString()) || entry.getValue().toString().equals("0")) {
@@ -1714,14 +1798,8 @@ public final class MovieList extends AbstractModelObject {
         Utils.deleteFileSafely(mf.getFileAsPath());
       }
 
-      // remove artwork
+      // remove artwork (and also any empty movie set data folder)
       MovieSetArtworkHelper.removeMovieSetArtwork(movieSet);
-
-      // remove any empty movie set data folder
-      if (StringUtils.isNotBlank(MovieModuleManager.getInstance().getSettings().getMovieSetDataFolder())) {
-        String movieSetName = MovieSetArtworkHelper.getMovieSetTitleForStorage(movieSet);
-        Utils.deleteEmptyDirectoryRecursive(Paths.get(MovieModuleManager.getInstance().getSettings().getMovieSetDataFolder(), movieSetName));
-      }
 
       movieSet.removeAllMovies();
 
@@ -1732,7 +1810,10 @@ public final class MovieList extends AbstractModelObject {
       EventBus.publishEvent(TOPIC_MOVIE_SETS, Event.createRemoveEvent(movieSet));
     }
     catch (Exception e) {
-      LOGGER.error("Error removing movie set '{}' from DB - '{}'", movieSet.getTitle(), e.getMessage());
+      LOGGER.error("Error removing movie set '{}' - '{}'", movieSet.getTitle(), e.getMessage());
+      // the movie set is still there - restore its listener and do not announce its removal
+      movieSet.addPropertyChangeListener(movieSetListener);
+      return;
     }
 
     firePropertyChange(Constants.REMOVED_MOVIE_SET, null, movieSet);

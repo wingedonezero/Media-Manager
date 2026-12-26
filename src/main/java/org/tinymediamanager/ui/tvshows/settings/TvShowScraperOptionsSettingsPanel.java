@@ -59,9 +59,13 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
   private JComboBox<CountryItem>    cbReleaseCountry;
   private JCheckBox                 chckbxCapitalizeWords;
   private JCheckBox                 chckbxDoNotOverwrite;
+  private JCheckBox                 chckbxForceOverwrite;
   private JCheckBox                 chckbxFetchAllRatings;
   private JCheckBox                 chckbxRatingImdb;
+  private JCheckBox                 chckbxRatingRtTomatometer;
+  private JCheckBox                 chckbxRatingRtAudienceScore;
   private JCheckBox                 chckbxRatingTmdb;
+  private JCheckBox                 chckbxRatingMcMetascore;
   private JCheckBox                 chckbxRatingMcUserscore;
   private JCheckBox                 chckbxRatingMyAnimeList;
   private JCheckBox                 chckbxRatingRogerEbert;
@@ -77,6 +81,8 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
     initDataBindings();
 
     loadRatings();
+    chckbxDoNotOverwrite.addItemListener(e -> updateForceOverwriteState());
+    updateForceOverwriteState();
     ItemListener checkBoxListener = e -> checkChanges();
 
     // data init
@@ -91,11 +97,22 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
 
     chckbxRatingImdb.addItemListener(checkBoxListener);
     chckbxRatingTmdb.addItemListener(checkBoxListener);
+    chckbxRatingMcMetascore.addItemListener(checkBoxListener);
     chckbxRatingMcUserscore.addItemListener(checkBoxListener);
+    chckbxRatingRtTomatometer.addItemListener(checkBoxListener);
+    chckbxRatingRtAudienceScore.addItemListener(checkBoxListener);
     chckbxRatingTraktTv.addItemListener(checkBoxListener);
     chckbxRatingLetterboxd.addItemListener(checkBoxListener);
     chckbxRatingMyAnimeList.addItemListener(checkBoxListener);
     chckbxRatingRogerEbert.addItemListener(checkBoxListener);
+  }
+
+  private void updateForceOverwriteState() {
+    boolean doNotOverwrite = chckbxDoNotOverwrite.isSelected();
+    chckbxForceOverwrite.setEnabled(!doNotOverwrite);
+    if (doNotOverwrite) {
+      chckbxForceOverwrite.setSelected(false);
+    }
   }
 
   private void initComponents() {
@@ -137,6 +154,9 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
         chckbxRatingTmdb = new JCheckBox("TMDB");
         panelOptions.add(chckbxRatingTmdb, "cell 2 5");
 
+        chckbxRatingMcMetascore = new JCheckBox("Metacritic Metascore");
+        panelOptions.add(chckbxRatingMcMetascore, "cell 2 5");
+
         chckbxRatingMcUserscore = new JCheckBox("Metacritic Userscore");
         panelOptions.add(chckbxRatingMcUserscore, "cell 2 5");
 
@@ -151,6 +171,12 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
 
         chckbxRatingLetterboxd = new JCheckBox("Letterboxd");
         panelOptions.add(chckbxRatingLetterboxd, "cell 2 5");
+
+        chckbxRatingRtTomatometer = new JCheckBox("Rotten Tomatoes - Tomatometer");
+        panelOptions.add(chckbxRatingRtTomatometer, "flowx,cell 2 6");
+
+        chckbxRatingRtAudienceScore = new JCheckBox("RottenTomatoes - Audience Score");
+        panelOptions.add(chckbxRatingRtAudienceScore, "cell 2 6");
 
         chckbxCapitalizeWords = new JCheckBox(TmmResourceBundle.getString("Settings.scraper.capitalizeWords"));
         panelOptions.add(chckbxCapitalizeWords, "cell 1 8");
@@ -171,7 +197,11 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
 
       chckbxDoNotOverwrite = new JCheckBox(TmmResourceBundle.getString("message.scrape.donotoverwrite"));
       chckbxDoNotOverwrite.setToolTipText(TmmResourceBundle.getString("message.scrape.donotoverwrite.desc"));
-      panelDefaults.add(chckbxDoNotOverwrite, "cell 1 1 2 1");
+      panelDefaults.add(chckbxDoNotOverwrite, "flowx,cell 1 1 2 1");
+
+      chckbxForceOverwrite = new JCheckBox(TmmResourceBundle.getString("message.scrape.forceoverwrite"));
+      chckbxForceOverwrite.setToolTipText(TmmResourceBundle.getString("message.scrape.forceoverwrite.desc"));
+      panelDefaults.add(chckbxForceOverwrite, "cell 1 1 2 1");
     }
   }
 
@@ -183,8 +213,17 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
     if (src.contains(RatingProvider.RatingSource.TMDB)) {
       chckbxRatingTmdb.setSelected(true);
     }
+    if (src.contains(RatingProvider.RatingSource.METACRITIC)) {
+      chckbxRatingMcMetascore.setSelected(true);
+    }
     if (src.contains(RatingProvider.RatingSource.METACRITIC_USER)) {
       chckbxRatingMcUserscore.setSelected(true);
+    }
+    if (src.contains(RatingProvider.RatingSource.ROTTEN_TOMATOES_TOMATOMETER)) {
+      chckbxRatingRtTomatometer.setSelected(true);
+    }
+    if (src.contains(RatingProvider.RatingSource.ROTTEN_TOMATOES_AVG_RATING)) {
+      chckbxRatingRtAudienceScore.setSelected(true);
     }
     if (src.contains(RatingProvider.RatingSource.MAL)) {
       chckbxRatingMyAnimeList.setSelected(true);
@@ -209,8 +248,17 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
     if (chckbxRatingTmdb.isSelected()) {
       fetchRatingSources.add(RatingProvider.RatingSource.TMDB);
     }
+    if (chckbxRatingMcMetascore.isSelected()) {
+      fetchRatingSources.add(RatingProvider.RatingSource.METACRITIC);
+    }
     if (chckbxRatingMcUserscore.isSelected()) {
       fetchRatingSources.add(RatingProvider.RatingSource.METACRITIC_USER);
+    }
+    if (chckbxRatingRtTomatometer.isSelected()) {
+      fetchRatingSources.add(RatingProvider.RatingSource.ROTTEN_TOMATOES_TOMATOMETER);
+    }
+    if (chckbxRatingRtAudienceScore.isSelected()) {
+      fetchRatingSources.add(RatingProvider.RatingSource.ROTTEN_TOMATOES_AVG_RATING);
     }
     if (chckbxRatingMyAnimeList.isSelected()) {
       fetchRatingSources.add(RatingProvider.RatingSource.MAL);
@@ -265,6 +313,11 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
         jCheckBoxBeanProperty);
     autoBinding_1.bind();
     //
+    Property tvShowSettingsBeanProperty_force = BeanProperty.create("forceOverwrite");
+    AutoBinding autoBinding_force = Bindings.createAutoBinding(UpdateStrategy.READ_WRITE, settings, tvShowSettingsBeanProperty_force,
+        chckbxForceOverwrite, jCheckBoxBeanProperty);
+    autoBinding_force.bind();
+    //
     Property tvShowSettingsBeanProperty_1 = BeanProperty.create("fetchAllRatings");
     AutoBinding autoBinding_2 = Bindings.createAutoBinding(UpdateStrategy.READ_WRITE, settings, tvShowSettingsBeanProperty_1, chckbxFetchAllRatings,
         jCheckBoxBeanProperty);
@@ -298,5 +351,17 @@ class TvShowScraperOptionsSettingsPanel extends JPanel {
     AutoBinding autoBinding_11 = Bindings.createAutoBinding(UpdateStrategy.READ, chckbxFetchAllRatings, jCheckBoxBeanProperty_1,
         chckbxRatingLetterboxd, jCheckBoxBeanProperty_2);
     autoBinding_11.bind();
+    //
+    AutoBinding autoBinding_12 = Bindings.createAutoBinding(UpdateStrategy.READ, chckbxFetchAllRatings, jCheckBoxBeanProperty_1,
+        chckbxRatingRtTomatometer, jCheckBoxBeanProperty_2);
+    autoBinding_12.bind();
+    //
+    AutoBinding autoBinding_13 = Bindings.createAutoBinding(UpdateStrategy.READ, chckbxFetchAllRatings, jCheckBoxBeanProperty_1,
+        chckbxRatingRtAudienceScore, jCheckBoxBeanProperty_2);
+    autoBinding_13.bind();
+    //
+    AutoBinding autoBinding_14 = Bindings.createAutoBinding(UpdateStrategy.READ, chckbxFetchAllRatings, jCheckBoxBeanProperty_1,
+        chckbxRatingMcMetascore, jCheckBoxBeanProperty_2);
+    autoBinding_14.bind();
   }
 }

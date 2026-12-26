@@ -77,6 +77,7 @@ import org.tinymediamanager.scraper.util.MetadataUtil;
 import org.tinymediamanager.scraper.util.ParserUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
 import org.tinymediamanager.thirdparty.MediaInfo;
+import org.tinymediamanager.thirdparty.MediaInfoBufferReader;
 import org.tinymediamanager.thirdparty.MediaInfoTimeoutWrapper;
 
 import com.github.stephenc.javaisotools.loopfs.iso9660.Iso9660FileEntry;
@@ -90,73 +91,78 @@ import com.github.stephenc.javaisotools.loopfs.udf.UDFFileSystem;
  * @author Manuel Laggner
  */
 public class MediaFileHelper {
-  private static final Logger      LOGGER             = LoggerFactory.getLogger(MediaFileHelper.class);
+  private static final Logger       LOGGER             = LoggerFactory.getLogger(MediaFileHelper.class);
 
-  public static final List<String> TRAILER_FOLDERS    = List.of("trailer", "trailers");
+  public static final List<String>  TRAILER_FOLDERS    = List.of("trailer", "trailers");
   // lower case
-  public static final List<String> EXTRA_FOLDERS      = List.of("extra", "extras", "behind the scenes", "behindthescenes", "deleted scenes",
+  public static final List<String>  EXTRA_FOLDERS      = List.of("extra", "extras", "behind the scenes", "behindthescenes", "deleted scenes",
       "deletedscenes", "deleted", "featurette", "featurettes", "interview", "interviews", "scene", "scenes", "short", "shorts", "other", "others",
       "bloopers", "trickplay");
   // for structure detection
-  public static final List<String> BLURAY_FOLDERS     = List.of("BDMV", "PLAYLIST", "CLIPINF", "STREAM");
-  public static final Pattern      BIF_PATTERN        = Pattern.compile("(-\\d+-\\d+)\\.bif$", Pattern.CASE_INSENSITIVE);                         // xxx-320-10.bif
+  public static final List<String>  BLURAY_FOLDERS     = List.of("BDMV", "PLAYLIST", "CLIPINF", "STREAM");
+  public static final Pattern       BIF_PATTERN        = Pattern.compile("(-\\d+-\\d+)\\.bif$", Pattern.CASE_INSENSITIVE);                        // xxx-320-10.bif
+  // well known markers for subtitles for the hearing impaired in stream titles (similar to mkvtoolnix)
+  private static final Pattern      SDH_TITLE_PATTERN  = Pattern.compile("(?i)\\b(sdh|cc|hearing[-\\s]?impaired)\\b");
 
-  public static final List<String> SUPPORTED_ARTWORK_FILETYPES;
-  public static final List<String> DEFAULT_VIDEO_FILETYPES;
-  public static final List<String> DEFAULT_AUDIO_FILETYPES;
-  public static final List<String> DEFAULT_SUBTITLE_FILETYPES;
-  public static final List<String> BINARY_FILETYPES;
+  // ScenePass sidecar suffixes, longest first
+  private static final List<String> SCENEPASS_SUFFIXES = List.of(".sp.hash.json", ".sp.json");
 
-  public static final Pattern      MOVIESET_ARTWORK_PATTERN;
-  public static final Pattern      POSTER_PATTERN;
-  public static final Pattern      FANART_PATTERN;
-  public static final Pattern      EXTRAFANART_PATTERN;
-  public static final Pattern      BANNER_PATTERN;
-  public static final Pattern      THUMB_PATTERN;
-  public static final Pattern      SEASON_POSTER_PATTERN;
-  public static final Pattern      SEASON_FANART_PATTERN;
-  public static final Pattern      SEASON_BANNER_PATTERN;
-  public static final Pattern      SEASON_THUMB_PATTERN;
-  public static final Pattern      CLEARLOGO_PATTERN;
-  public static final Pattern      CHARACTERART_PATTERN;
-  public static final Pattern      DISCART_PATTERN;
-  public static final Pattern      CLEARART_PATTERN;
-  public static final Pattern      KEYART_PATTERN;
-  public static final Pattern      SQUAREART_PATTERN;
+  public static final List<String>  SUPPORTED_ARTWORK_FILETYPES;
+  public static final List<String>  DEFAULT_VIDEO_FILETYPES;
+  public static final List<String>  DEFAULT_AUDIO_FILETYPES;
+  public static final List<String>  DEFAULT_SUBTITLE_FILETYPES;
+  public static final List<String>  BINARY_FILETYPES;
 
-  public static final String       VIDEO_FORMAT_96P   = "96p";
-  public static final String       VIDEO_FORMAT_120P  = "120p";
-  public static final String       VIDEO_FORMAT_144P  = "144p";
-  public static final String       VIDEO_FORMAT_240P  = "240p";
-  public static final String       VIDEO_FORMAT_288P  = "288p";
-  public static final String       VIDEO_FORMAT_360P  = "360p";
-  public static final String       VIDEO_FORMAT_480P  = "480p";
-  public static final String       VIDEO_FORMAT_540P  = "540p";
-  public static final String       VIDEO_FORMAT_576P  = "576p";
-  public static final String       VIDEO_FORMAT_720P  = "720p";
-  public static final String       VIDEO_FORMAT_1080P = "1080p";
-  public static final String       VIDEO_FORMAT_1440P = "1440p";
-  public static final String       VIDEO_FORMAT_2160P = "2160p";
-  public static final String       VIDEO_FORMAT_4320P = "4320p";
+  public static final Pattern       MOVIESET_ARTWORK_PATTERN;
+  public static final Pattern       POSTER_PATTERN;
+  public static final Pattern       FANART_PATTERN;
+  public static final Pattern       EXTRAFANART_PATTERN;
+  public static final Pattern       BANNER_PATTERN;
+  public static final Pattern       THUMB_PATTERN;
+  public static final Pattern       SEASON_POSTER_PATTERN;
+  public static final Pattern       SEASON_FANART_PATTERN;
+  public static final Pattern       SEASON_BANNER_PATTERN;
+  public static final Pattern       SEASON_THUMB_PATTERN;
+  public static final Pattern       CLEARLOGO_PATTERN;
+  public static final Pattern       CHARACTERART_PATTERN;
+  public static final Pattern       DISCART_PATTERN;
+  public static final Pattern       CLEARART_PATTERN;
+  public static final Pattern       KEYART_PATTERN;
+  public static final Pattern       SQUAREART_PATTERN;
+
+  public static final String        VIDEO_FORMAT_96P   = "96p";
+  public static final String        VIDEO_FORMAT_120P  = "120p";
+  public static final String        VIDEO_FORMAT_144P  = "144p";
+  public static final String        VIDEO_FORMAT_240P  = "240p";
+  public static final String        VIDEO_FORMAT_288P  = "288p";
+  public static final String        VIDEO_FORMAT_360P  = "360p";
+  public static final String        VIDEO_FORMAT_480P  = "480p";
+  public static final String        VIDEO_FORMAT_540P  = "540p";
+  public static final String        VIDEO_FORMAT_576P  = "576p";
+  public static final String        VIDEO_FORMAT_720P  = "720p";
+  public static final String        VIDEO_FORMAT_1080P = "1080p";
+  public static final String        VIDEO_FORMAT_1440P = "1440p";
+  public static final String        VIDEO_FORMAT_2160P = "2160p";
+  public static final String        VIDEO_FORMAT_4320P = "4320p";
 
   // meta formats
-  public static final String       VIDEO_FORMAT_LD    = "LD";
-  public static final String       VIDEO_FORMAT_SD    = "SD";
-  public static final String       VIDEO_FORMAT_HD    = "HD";
-  public static final String       VIDEO_FORMAT_UHD   = "UHD";
+  public static final String        VIDEO_FORMAT_LD    = "LD";
+  public static final String        VIDEO_FORMAT_SD    = "SD";
+  public static final String        VIDEO_FORMAT_HD    = "HD";
+  public static final String        VIDEO_FORMAT_UHD   = "UHD";
 
   // 3D / side-by-side / top-and-bottom / H=half - MVC=Multiview Video Coding-http://wiki.xbmc.org/index.php?title=3D#Video_filenames_flags
-  public static final String       VIDEO_3D           = "3D";
-  public static final String       VIDEO_3D_SBS       = "3D SBS";
-  public static final String       VIDEO_3D_TAB       = "3D TAB";
-  public static final String       VIDEO_3D_HSBS      = "3D HSBS";
-  public static final String       VIDEO_3D_HTAB      = "3D HTAB";
-  public static final String       VIDEO_3D_MVC       = "3D MVC";
+  public static final String        VIDEO_3D           = "3D";
+  public static final String        VIDEO_3D_SBS       = "3D SBS";
+  public static final String        VIDEO_3D_TAB       = "3D TAB";
+  public static final String        VIDEO_3D_HSBS      = "3D HSBS";
+  public static final String        VIDEO_3D_HTAB      = "3D HTAB";
+  public static final String        VIDEO_3D_MVC       = "3D MVC";
 
   // disc folders
-  public static final String       VIDEO_TS           = "VIDEO_TS";
-  public static final String       BDMV               = "BDMV";
-  public static final String       HVDVD_TS           = "HVDVD_TS";
+  public static final String        VIDEO_TS           = "VIDEO_TS";
+  public static final String        BDMV               = "BDMV";
+  public static final String        HVDVD_TS           = "HVDVD_TS";
 
   static {
     SUPPORTED_ARTWORK_FILETYPES = List.of("jpg", "jpeg", "png", "tbn", "gif", "bmp", "webp");
@@ -228,7 +234,7 @@ public class MediaFileHelper {
   }
 
   /**
-   * converts audion channels to "dot" notation (6 -> 5.1)
+   * converts audio channels to "dot" notation (6 -> 5.1)
    *
    * @param channels
    * @return
@@ -239,6 +245,54 @@ public class MediaFileHelper {
     }
     else {
       return channels - 1 + ".1";
+    }
+  }
+
+  /**
+   * converts audio channels to "dot" notation using channel configuration string<br>
+   * Uses two-digit notation only, height channels are excluded (see {@link #audioChannelInLongNotation(int, String)})<br>
+   * Examples: 3/2/0.1 -> 5.1, 3/2/0.1.2 -> 5.1, 3/2/2.1.4 -> 7.1
+   *
+   * @param channels
+   *          total channel count
+   * @param configuration
+   *          channel configuration string from MediaInfo (ChannelPositions_String2)
+   * @return formatted channel string (e.g., "5.1", "7.1")
+   */
+  public static String audioChannelInDotNotation(int channels, String configuration) {
+    ChannelConfiguration layout = ChannelConfiguration.parseChannelConfiguration(configuration);
+    if (layout == null) {
+      return audioChannelInDotNotation(channels);
+    }
+
+    return layout.lfe() > 0 ? String.format("%d.%d", layout.base(), layout.lfe()) : String.format("%d.0", layout.base());
+  }
+
+  /**
+   * converts audio channels to "long" notation using channel configuration string<br>
+   * Shows the full channel specification including height channels<br>
+   * Examples: 3/2/0.1.2 -> 5.1.2, 3/2/2.1.4 -> 7.1.4
+   *
+   * @param channels
+   *          total channel count
+   * @param configuration
+   *          channel configuration string from MediaInfo (ChannelPositions_String2)
+   * @return formatted channel string (e.g., "5.1.2", "7.1.4")
+   */
+  public static String audioChannelInLongNotation(int channels, String configuration) {
+    ChannelConfiguration layout = ChannelConfiguration.parseChannelConfiguration(configuration);
+    if (layout == null) {
+      return audioChannelInDotNotation(channels);
+    }
+
+    if (layout.height() > 0) {
+      return String.format("%d.%d.%d", layout.base(), layout.lfe(), layout.height());
+    }
+    else if (layout.lfe() > 0) {
+      return String.format("%d.%d", layout.base(), layout.lfe());
+    }
+    else {
+      return String.format("%d.0", layout.base());
     }
   }
 
@@ -314,6 +368,14 @@ public class MediaFileHelper {
       return MediaFileType.VSMETA;
     }
 
+    if (filename.toLowerCase(Locale.ROOT).endsWith(".skiptro.json")) {
+      return MediaFileType.SKIPTRO;
+    }
+
+    if (!getScenePassSuffix(filename).isEmpty()) {
+      return MediaFileType.SCENEPASS;
+    }
+
     if ((basename.endsWith("-mediainfo") || basename.endsWith(".mediainfo")) && "xml".equalsIgnoreCase(ext)) {
       return MediaFileType.MEDIAINFO;
     }
@@ -372,6 +434,57 @@ public class MediaFileHelper {
     }
 
     return MediaFileType.UNKNOWN;
+  }
+
+  /**
+   * Gets the ScenePass suffix of the given filename.
+   *
+   * @param filename
+   *          the filename to check
+   * @return the matching suffix with its original case, or an empty string if this is no ScenePass file
+   */
+  public static String getScenePassSuffix(String filename) {
+    if (StringUtils.isBlank(filename)) {
+      return "";
+    }
+
+    String lowerCaseFilename = filename.toLowerCase(Locale.ROOT);
+    for (String suffix : SCENEPASS_SUFFIXES) {
+      if (lowerCaseFilename.endsWith(suffix)) {
+        return filename.substring(filename.length() - suffix.length());
+      }
+    }
+    return "";
+  }
+
+  /**
+   * Gets the video basename of a ScenePass sidecar (without its ScenePass suffix).
+   *
+   * @param filename
+   *          the filename to check
+   * @return the video basename, or an empty string if this is no ScenePass file
+   */
+  public static String getScenePassBasename(String filename) {
+    String suffix = getScenePassSuffix(filename);
+    if (suffix.isEmpty()) {
+      return "";
+    }
+    return filename.substring(0, filename.length() - suffix.length());
+  }
+
+  /**
+   * Gets the video basename of a Skiptro sidecar (without its Skiptro suffix).
+   *
+   * @param filename
+   *          the filename to check
+   * @return the video basename, or an empty string if this is no Skiptro file
+   */
+  public static String getSkiptroBasename(String filename) {
+    String suffix = ".skiptro.json";
+    if (StringUtils.isBlank(filename) || !filename.toLowerCase(Locale.ROOT).endsWith(suffix)) {
+      return "";
+    }
+    return filename.substring(0, filename.length() - suffix.length());
   }
 
   /**
@@ -651,6 +764,9 @@ public class MediaFileHelper {
     else if (w <= blur(3996) && h <= blur(2160)) { // DCI 4K (flat cropped)
       return VIDEO_FORMAT_2160P;
     }
+    else if (w <= blur(4096) && h <= blur(2880)) { // 4K 4:3 (3840x2880)
+      return VIDEO_FORMAT_2160P;
+    }
 
     return VIDEO_FORMAT_4320P;
   }
@@ -881,12 +997,14 @@ public class MediaFileHelper {
       // return; // let em run... we get some info out of filenames...
     }
 
-    // do not work further on non media files files
+    // do not work further on non-media files
     switch (mediaFile.getType()) {
       case NFO:
       case TEXT:
       case MEDIAINFO:
       case VSMETA:
+      case SKIPTRO:
+      case SCENEPASS:
       case UNKNOWN:
       case DOUBLE_EXT:
         // set container format to do not trigger it again
@@ -1247,7 +1365,6 @@ public class MediaFileHelper {
   static List<MediaInfoFile> parseIso9660(MediaFile mediaFile) {
     List<MediaInfoFile> miFiles = new ArrayList<>();
 
-    int bufferSize = 64 * 1024;
     try (Iso9660FileSystem image = new Iso9660FileSystem(mediaFile.getFileAsPath().toFile(), true)) {
       LOGGER.trace("ISO: Open");
 
@@ -1295,44 +1412,8 @@ public class MediaFileHelper {
             // Wrap the entire buffer processing with timeout protection
             Map<MediaInfo.StreamKind, List<Map<String, String>>> snapshot = MediaInfoTimeoutWrapper.executeBufferOperation(() -> {
               try (MediaInfo fileMI = new MediaInfo()) {
-                byte[] fromBuffer = new byte[bufferSize];
-                int fromBufferSize; // The size of the read file buffer
-                long fileSize = entry.getSize();
-
-                // Preparing to fill MediaInfo with a buffer
-                fileMI.openBufferInit(fileSize, 0);
-
-                long pos = 0L;
-                // The parsing loop
-                do {
-                  // limit read to maxBuffer, or to end of file size (cannot determine file end in stream!!)
-                  long toread = pos + bufferSize > fileSize ? fileSize - pos : bufferSize;
-
-                  // Reading data somewhere, do what you want for this.
-                  fromBufferSize = image.readBytes(entry, pos, fromBuffer, 0, (int) toread);
-                  if (fromBufferSize > 0) {
-                    pos += fromBufferSize; // add bytes read to file position
-
-                    // Sending the buffer to MediaInfo
-                    int result = fileMI.openBufferContinue(fromBuffer, fromBufferSize);
-                    if ((result & 8) == 8) { // Status.Finalized
-                      break;
-                    }
-
-                    // Testing if MediaInfo request to go elsewhere
-                    if (fileMI.openBufferContinueGoToGet() != -1) {
-                      pos = fileMI.openBufferContinueGoToGet();
-                      LOGGER.trace("ISO: Seek to {}", pos);
-                      fileMI.openBufferInit(fileSize, pos); // Informing MediaInfo we have seek
-                    }
-                  }
-                } while (fromBufferSize > 0);
-
-                // Finalizing
-                LOGGER.trace("ISO: finalize entry");
-                fileMI.openBufferFinalize(); // This is the end of the stream, MediaInfo must finish some work
-
-                return fileMI.snapshot();
+                return MediaInfoBufferReader.read(fileMI, entry.getSize(),
+                    (position, buffer, offset, length) -> image.readBytes(entry, position, buffer, offset, length), entry.getPath());
               }
             });
 
@@ -1359,8 +1440,6 @@ public class MediaFileHelper {
     List<MediaInfoFile> miFiles = new ArrayList<>();
 
     try (UDFFileSystem image = new UDFFileSystem(mediaFile.getFileAsPath().toFile(), true)) {
-      int bufferSize = 64 * 1024;
-
       // find all relevant files to parse at the beginning to avoid unnecessary IO
       List<MediaInfoFile> allFiles = new ArrayList<>();
       List<UDFFileEntry> fileEntries = new ArrayList<>();
@@ -1405,44 +1484,8 @@ public class MediaFileHelper {
           // Wrap the entire buffer processing with timeout protection
           Map<MediaInfo.StreamKind, List<Map<String, String>>> snapshot = MediaInfoTimeoutWrapper.executeBufferOperation(() -> {
             try (MediaInfo fileMI = new MediaInfo()) {
-              byte[] fromBuffer = new byte[bufferSize];
-              int fromBufferSize; // The size of the read file buffer
-              long fileSize = entry.getSize();
-
-              // Preparing to fill MediaInfo with a buffer
-              fileMI.openBufferInit(fileSize, 0);
-
-              long pos = 0L;
-              // The parsing loop
-              do {
-                // limit read to maxBuffer, or to end of file size (cannot determine file end in stream!!)
-                long toread = pos + bufferSize > fileSize ? fileSize - pos : bufferSize;
-
-                // Reading data somewhere, do what you want for this.
-                fromBufferSize = image.readFileContent(entry, pos, fromBuffer, 0, (int) toread);
-                if (fromBufferSize > 0) {
-                  pos += fromBufferSize; // add bytes read to file position
-
-                  // Sending the buffer to MediaInfo
-                  int result = fileMI.openBufferContinue(fromBuffer, fromBufferSize);
-                  if ((result & 8) == 8) { // Status.Finalized
-                    break;
-                  }
-
-                  // Testing if MediaInfo request to go elsewhere
-                  if (fileMI.openBufferContinueGoToGet() != -1) {
-                    pos = fileMI.openBufferContinueGoToGet();
-                    LOGGER.trace("ISO: Seek to {}", pos);
-                    fileMI.openBufferInit(fileSize, pos); // Informing MediaInfo we have seek
-                  }
-                }
-              } while (fromBufferSize > 0);
-
-              // Finalizing
-              LOGGER.trace("ISO: finalize entry");
-              fileMI.openBufferFinalize(); // This is the end of the stream, MediaInfo must finish some work
-
-              return fileMI.snapshot();
+              return MediaInfoBufferReader.read(fileMI, entry.getSize(),
+                  (position, buffer, offset, length) -> image.readFileContent(entry, position, buffer, offset, length), entry.getPath());
             }
           });
 
@@ -2104,6 +2147,11 @@ public class MediaFileHelper {
     String title = getMediaInfoValue(miSnapshot, MediaInfo.StreamKind.Text, i, "Title");
     if (StringUtils.isNotBlank(title)) {
       stream.setTitle(title);
+
+      // like mkvtoolnix: infer the hearing impaired flag from well known markers in the title
+      if (!stream.isSdh() && SDH_TITLE_PATTERN.matcher(title).find()) {
+        stream.setSdh(true);
+      }
     }
 
     // "default" subtitle stream?
@@ -2211,13 +2259,21 @@ public class MediaFileHelper {
               audioCodec = "DTSHD-MA";
             }
           }
-          if (addFeature.equals("ES")) {
+          else if (addFeature.startsWith("XXCH")) {
+            if (addFeature.endsWith("X")) {
+              audioCodec = "DTS-X";
+            }
+            else {
+              audioCodec = "DTSHD-HRA";
+            }
+          }
+          else if (addFeature.equals("ES")) {
             audioCodec = "DTS-ES";
           }
-          if (addFeature.equals("XBR")) {
+          else if (addFeature.equals("XBR")) {
             audioCodec = "DTSHD-HRA";
           }
-          if (addFeature.equals("X96")) {
+          else if (addFeature.equals("X96")) {
             audioCodec = "DTS-96/24";
           }
           // stays DTS
@@ -2357,6 +2413,10 @@ public class MediaFileHelper {
       // Title of audiostream
       String title = getMediaInfoValue(miSnapshot, MediaInfo.StreamKind.Audio, i, "Title");
       stream.setTitle(title);
+
+      // Channel positions string for enhanced channel format detection
+      String channelPositionsString2 = getMediaInfoValue(miSnapshot, MediaInfo.StreamKind.Audio, i, "ChannelPositions_String2");
+      stream.setChannelConfiguration(channelPositionsString2);
 
       audioStreams.add(stream);
     }
@@ -3440,5 +3500,56 @@ public class MediaFileHelper {
     }
 
     return new Dimension(mediaFile.getVideoWidth(), mediaFile.getVideoHeight());
+  }
+
+  /**
+   * the parsed channel layout from a MediaInfo channel configuration string
+   */
+  private record ChannelConfiguration(int front, int side, int back, int lfe, int height) {
+    int base() {
+      return front + side + back;
+    }
+
+    /**
+     * parses a channel configuration string from MediaInfo (ChannelPositions_String2)<br>
+     * Format: x/y/z.f.h where x=front, y=side, z=back, f=LFE, h=height<br>
+     *
+     * @param configuration
+     *          channel configuration string from MediaInfo (ChannelPositions_String2)
+     * @return the parsed channel layout or null if the configuration is blank or could not be parsed
+     */
+    static ChannelConfiguration parseChannelConfiguration(String configuration) {
+      if (StringUtils.isBlank(configuration)) {
+        return null;
+      }
+
+      try {
+        // split by "." to separate "x/y/z" from "f.h"
+        String[] dotParts = configuration.split("\\.", 2);
+        String xyzPart = dotParts[0];
+        String fhPart = dotParts.length > 1 ? dotParts[1] : "";
+
+        // parse x/y/z
+        String[] xyz = xyzPart.split("/");
+        int front = Integer.parseInt(xyz[0]);
+        int side = (xyz.length > 1) ? Integer.parseInt(xyz[1]) : 0;
+        int back = (xyz.length > 2) ? Integer.parseInt(xyz[2]) : 0;
+
+        // parse f.h
+        int lfe = 0;
+        int height = 0;
+        if (!StringUtils.isBlank(fhPart)) {
+          String[] fh = fhPart.split("\\.");
+          lfe = Integer.parseInt(fh[0]);
+          height = (fh.length > 1) ? Integer.parseInt(fh[1]) : 0;
+        }
+
+        return new ChannelConfiguration(front, side, back, lfe, height);
+      }
+      catch (Exception e) {
+        LOGGER.debug("Could not parse channel configuration: {}", configuration);
+        return null;
+      }
+    }
   }
 }

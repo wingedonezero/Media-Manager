@@ -15,8 +15,6 @@
  */
 package org.tinymediamanager.core.tvshow;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import org.apache.commons.io.FilenameUtils;
 import org.junit.Before;
 import org.junit.Test;
@@ -28,6 +26,8 @@ import org.tinymediamanager.core.tvshow.entities.TvShowEpisode;
 import org.tinymediamanager.core.tvshow.entities.TvShowSeason;
 import org.tinymediamanager.scraper.entities.MediaEpisodeGroup;
 import org.tinymediamanager.scraper.entities.MediaEpisodeNumber;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The Class TvShowTest.
@@ -129,22 +129,7 @@ public class TvShowTest extends BasicTvShowTest {
     assertEqual("S:1 E:6 Split", detectEpisode("Totenfrau： Bis ans Ende (6⧸6).mkv")); // Unicode slash; Split... yes, because of "stacking marker"
     assertEqual("S:2 E:2 Split", detectEpisode("S2/Totenfrau： whatever(2⧸6).mkv")); // ShortSeason
     assertEqual("S:2 E:5 Split", detectEpisode("Season 2/Totenfrau： Bis ans Ende (5⧸6).mkv"));
-    assertEqual("S:6 E:7 E:8", detectEpisode("InuYasha [tmdbid-35610]/S06E07-E08 [a-S] 133-134 [03A48078].mkv")); // explicit SxxExx wins over anime absolute numbering (fork policy)
-    // a number inside the episode TITLE (here "140% Scarier") must not be grabbed as the episode when an explicit SxxExx is present
-    assertEqual("S:1 E:7", detectEpisode(
-        "S01E07 - First Experiences Are Scary and Fun All in One... Pardon the Rhyme Occult Movies You Watch as a Kid Are 140% Scarier - (1920x1080) (10bit) (x265) (Dolby Digital) (5.1) (Dual) (CE6A79AC).mkv"));
-    // FileBot-style names: SxxExx + technical tags + trailing 8-char CRC hash, inside a "Season N"
-    // folder. The CRC must NOT trigger the anime detector and collapse the whole season to episode 1.
-    assertEqual("S:1 E:1", detectEpisode(
-        "Cowboy Bebop (2021)/Season 1/S01E01 - Cowboy Gospel - (ABBiE) (3840x2160) (10bit) (HEVC) (HDR10) (Dolby Digital Plus with Dolby Atmos) (5.1) (6CE2027C).mkv"));
-    assertEqual("S:1 E:2", detectEpisode(
-        "Cowboy Bebop (2021)/Season 1/S01E02 - Venus Pop - (ABBiE) (3840x2160) (10bit) (HEVC) (HDR10) (Dolby Digital Plus with Dolby Atmos) (5.1) (A3D84D3E).mkv"));
-    assertEqual("S:1 E:10", detectEpisode(
-        "Cowboy Bebop (2021)/Season 1/S01E10 - Supernova Symphony - (ABBiE) (3840x2160) (10bit) (HEVC) (HDR10) (Dolby Digital Plus with Dolby Atmos) (5.1) (797FD9AD).mkv"));
-    assertEqual("S:1 E:5", detectEpisode(
-        "Doctor Elise (2024)/Season 1/S01E05 - Ordeal - (SubsPlease) (1920x1080) (8bit) (x264) (AAC) (2.0) (2F3805DB).mkv"));
-    assertEqual("S:1 E:12", detectEpisode(
-        "Doctor Elise (2024)/Season 1/S01E12 - A Path - (SubsPlease) (1920x1080) (8bit) (x264) (AAC) (2.0) (6E9CF5D2).mkv"));
+    assertEqual("S:1 E:133 E:134", detectEpisode("InuYasha [tmdbid-35610]/S06E07-E08 [a-S] 133-134 [03A48078].mkv")); // Anime multi abs
     assertEqual("S:4 E:12", detectEpisode("Die Heiland – Wir sind Anwalt - Folge 37_ Kompromisslos (S04_E12) - 20241121 - 220000.mkv"));
     assertEqual("S:2024", detectEpisode("The.Daily.Show.2024.04.23.Stephanie.Kelton.1080p.HEVC.x265"));
     assertEqual("S:4 E:11", detectEpisode("TV French\\Unite 9\\Season 04\\S04E11 - Episode 84.mkv"));
@@ -219,6 +204,32 @@ public class TvShowTest extends BasicTvShowTest {
     assertEqual("S:1 E:1", detectEpisode("Better Call Saul - S01E01 - Uno - [2160p-WEB.DL-HEVC.x265-10bit.SDR-DTS.DTS5.1-TrollUHD].mkv"));
     assertEqual("S:6 E:3", detectEpisode("S06E03 - 33 Kugeln.mkv"));
     assertEqual("S:1 E:1", detectEpisode("Detective Conan Season 1 E001-E201.mkv")); // range too big, just take the first found EP
+
+    // FIX (#3290): PREPEND3 number-prefix title bug
+    assertEqual("S:1 E:48", detectEpisode("Show - S01E48 - 100 vs 1 [01234567].mkv"));
+    assertEqual("S:1 E:5",  detectEpisode("Show - S01E05 - 31 Flavors [01234567].mkv"));
+    assertEqual("S:2 E:4",  detectEpisode("Show.S02E04.99.Problems.[01234567].mkv"));
+    assertEqual("S:1 E:10", detectEpisode("Show_S01E10_42_Things_[01234567].mkv"));
+    assertEqual("S:1 E:11", detectEpisode("Vampire Diaries - S01E11 - 162 Candles [01234567].mkv"));
+    assertEqual("S:7 E:1",  detectEpisode("Parks and Recreation - S07E01 - 2017 [01234567].mkv"));
+    assertEqual("S:1 E:27", detectEpisode("Soul Eater - S01E27 - 800 Years of Bloodlust [01234567].mkv"));
+    assertEqual("S:1 E:32", detectEpisode("EDENS ZERO - S01E32 - 4 VS 4 [01234567].mkv"));
+
+    // FIX (#3290): PREPEND3 multi-episode capture
+    assertEqual("S:1 E:5 E:6",     detectEpisode("Show - S01E05E06 - Title [01234567].mkv"));
+    assertEqual("S:1 E:5 E:6",     detectEpisode("Show - S01E05 E06 - Title [01234567].mkv"));
+    assertEqual("S:1 E:5 E:6 E:7", detectEpisode("Show - S01E05-07 - Title [01234567].mkv"));
+    assertEqual("S:2 E:22 E:23",   detectEpisode("Dr. Quinn - S02E22-E23 - The Abduction [01234567].avi"));
+    assertEqual("S:3 E:1 E:2 E:3", detectEpisode("Johnny Bravo - S03E01-E03 - A & B & C [01234567].mkv"));
+
+    // FIX (#3290): year-as-season shows (e.g. theatrical shorts on TheTVDB). The anime SEASON group
+    // was capped at 3 digits, so "S1938E09" resolved to season 193. Only triggered when the name
+    // ends in a CRC32 hash, which routes it through the anime patterns.
+    assertEqual("S:1938 E:9", detectEpisode("Popeye the Sailor - S1938E09 - Mutiny Ain't Nice [AE3491CC].mkv"));
+    assertEqual("S:1933 E:1", detectEpisode("Popeye the Sailor - S1933E01 - Popeye the Sailor [12345678].mkv"));
+    assertEqual("S:1938 E:9", detectEpisode("Season 1938/Popeye the Sailor - S1938E09 - Mutiny Ain't Nice [AE3491CC].mkv"));
+    // unchanged behaviour for 1-3 digit seasons
+    assertEqual("S:19 E:9",   detectEpisode("Popeye the Sailor - S19E09 - Mutiny Ain't Nice [AE3491CC].mkv"));
 
     // ANIME - https://kodi.wiki/view/Anime
     // PREPEND
@@ -367,6 +378,7 @@ public class TvShowTest extends BasicTvShowTest {
     assertEqual("S:1 E:1 E:2 E:3", detectEpisode("name.s01e01e02e03.ext"));
     assertEqual("S:1 E:1 E:2 E:3", detectEpisode("name.s01e01-02-03.ext"));
     assertEqual("S:1 E:5 E:6 E:7", detectEpisode("Show.Name.S01E05-07.mkv"));
+    assertEqual("S:1 E:5 E:6 E:7", detectEpisode("Show.Name.S01E05-E07.mkv"));
     assertEqual("S:1 E:5", detectEpisode("Show.Name.S01E05-title-07.mkv"));
     assertEqual("S:1 E:1 E:2", detectEpisode("name.1x01x02.ext"));
     assertEqual("S:1 E:1 E:2", detectEpisode("name.ep01_02.ext"));
@@ -454,15 +466,6 @@ public class TvShowTest extends BasicTvShowTest {
     assertEqual("ep01 ep02", cleanTitle("name.ep01.ep02.ext", "name")); // no title
     assertEqual("Franklin Juega El Partido & Franklin Quiere Una Mascota",
         cleanTitle("Franklin - S01E01 - Franklin Juega El Partido & Franklin Quiere Una Mascota.avi", "Franklin"));
-
-    // FileBot-style names: every technical tag is bracketed AFTER the title, so the title is the text outside the brackets.
-    // The trailing "(SubsPlease) (AAC) (2.0)" etc. must not leak into the episode title (the "2.0 -> 2 0" split was the tell).
-    assertEqual("The Proper Way to Use Weak Magic",
-        cleanTitle("S01E02 - The Proper Way to Use Weak Magic - (Blu-ray Remux) (1080p) (8bit) (SubsPlease) (AAC) (2.0) (1A2B3C4D).mkv",
-            "Easygoing Territory Defense by the Optimistic Lord"));
-    assertEqual("Cowboy Gospel", cleanTitle(
-        "S01E01 - Cowboy Gospel - (Blu-ray Remux) (3840x2160) (10bit) (HEVC) (HDR10) (Dolby Digital Plus with Dolby Atmos) (5.1) (6CE2027C).mkv",
-        "Cowboy Bebop"));
   }
 
   private String cleanTitle(String filename, String showname) {

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,6 +46,7 @@ import org.tinymediamanager.core.movie.filenaming.MovieKeyartNaming;
 import org.tinymediamanager.core.movie.filenaming.MoviePosterNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieSquareartNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieThumbNaming;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
 import org.tinymediamanager.core.movie.tasks.MovieExtraImageFetcherTask;
 import org.tinymediamanager.core.tasks.MediaEntityImageFetcherTask;
 import org.tinymediamanager.core.threading.TmmTaskManager;
@@ -1583,5 +1585,69 @@ public class MovieArtworkHelper {
     }
 
     return -1;
+  }
+
+  /**
+   * Detects the naming scheme of an existing extrafanart media file.<br>
+   * The detection is based on the filename only (the basename is ignored), so it also works for artwork which has been written with an older
+   * basename.
+   *
+   * @param mf
+   *          the extrafanart media file
+   * @return the detected naming or {@code null} if the naming scheme is unknown
+   */
+  public static MovieExtraFanartNaming getExtraFanartNaming(MediaFile mf) {
+    if (mf == null || StringUtils.isBlank(mf.getFilename())) {
+      return null;
+    }
+
+    // strip the trailing index of the artwork (eg. fanart12 -> fanart)
+    String stem = FilenameUtils.getBaseName(mf.getFilename()).replaceFirst("\\d+$", "").toLowerCase(Locale.ROOT);
+
+    if (stem.endsWith("-fanart")) {
+      return MovieExtraFanartNaming.FILENAME_EXTRAFANART;
+    }
+    if (stem.endsWith(".fanart")) {
+      return MovieExtraFanartNaming.FILENAME_EXTRAFANART2;
+    }
+    if (stem.equals("fanart")) {
+      return isInExtrafanartFolder(mf) ? MovieExtraFanartNaming.FOLDER_EXTRAFANART : MovieExtraFanartNaming.EXTRAFANART;
+    }
+    if (stem.endsWith("-backdrop")) {
+      return MovieExtraFanartNaming.FILENAME_EXTRABACKDROP;
+    }
+    if (stem.endsWith(".backdrop")) {
+      return MovieExtraFanartNaming.FILENAME_EXTRABACKDROP2;
+    }
+    if (stem.equals("backdrop")) {
+      return MovieExtraFanartNaming.EXTRABACKDROP;
+    }
+    if (stem.endsWith("-background")) {
+      return MovieExtraFanartNaming.FILENAME_EXTRABACKGROUND;
+    }
+    if (stem.endsWith(".background")) {
+      return MovieExtraFanartNaming.FILENAME_EXTRABACKGROUND2;
+    }
+    if (stem.equals("background")) {
+      return MovieExtraFanartNaming.EXTRABACKGROUND;
+    }
+
+    return null;
+  }
+
+  /**
+   * Check whether the given media file is located in a dedicated extrafanart folder.
+   *
+   * @param mf
+   *          the media file to check
+   * @return true when the file is located in an extrafanart folder
+   */
+  private static boolean isInExtrafanartFolder(MediaFile mf) {
+    Path parent = mf.getFileAsPath().getParent();
+    if (parent == null || parent.getFileName() == null) {
+      return false;
+    }
+    String folderName = parent.getFileName().toString().toLowerCase(Locale.ROOT);
+    return "extrafanart".equals(folderName) || "extrafanarts".equals(folderName);
   }
 }

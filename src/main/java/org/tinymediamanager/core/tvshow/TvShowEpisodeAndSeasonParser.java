@@ -15,18 +15,6 @@
  */
 package org.tinymediamanager.core.tvshow;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.ToStringBuilder;
@@ -39,6 +27,18 @@ import org.tinymediamanager.scraper.util.DateUtils;
 import org.tinymediamanager.scraper.util.MediaIdUtil;
 import org.tinymediamanager.scraper.util.ParserUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
+
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The Class TvShowEpisodeAndSeasonParser.
@@ -76,13 +76,15 @@ public class TvShowEpisodeAndSeasonParser {
   public static final Pattern  EPISODE_ONLY       = Pattern.compile("[\\s_.-]ep?[\\s_.-]?(\\d{1,4})", Pattern.CASE_INSENSITIVE);
   private static final Pattern EPISODE_PATTERN    = Pattern.compile("[epx_-]+(\\d{1,4})", Pattern.CASE_INSENSITIVE);
   private static final Pattern EPISODE_PATTERN_2  = Pattern.compile("(?:episode|ep)[\\. _-]*(\\d{1,4})", Pattern.CASE_INSENSITIVE);
-  // (1/6) with normal or unicode slash!
+  // (1/6) with normal or Unicode slash!
   private static final Pattern EPISODE_PATTERN_NR = Pattern.compile("(\\d{1,2})[⧸/⁄](\\d{1,2})", Pattern.CASE_INSENSITIVE);
   private static final Pattern ROMAN_PATTERN      = Pattern.compile("(part|pt)[\\._\\s]+([MDCLXVI]+)", Pattern.CASE_INSENSITIVE);
   private static final Pattern SEASON_MULTI_EP    = Pattern.compile("s(\\d{1,4})[ _]?((?:([epx.-]+\\d{1,4})+))", Pattern.CASE_INSENSITIVE);
   private static final Pattern SEASON_MULTI_EP_2  = Pattern.compile("(\\d{1,4})(?=x)((?:([epx]+\\d{1,4})+))", Pattern.CASE_INSENSITIVE);
   // matches patterns like S01E05-07 (interval where second ep is greater than first)
-  private static final Pattern SEASON_EP_RANGE    = Pattern.compile("s(\\d{1,4})[ _]?[eE](\\d{1,4})-(\\d{1,4})", Pattern.CASE_INSENSITIVE);
+  private static final Pattern SEASON_EP_RANGE    = Pattern.compile("s(\\d{1,4})[ _]?[eE](\\d{1,4})-[eE]?(\\d{1,4})", Pattern.CASE_INSENSITIVE);
+  // sanity cap on multi-ep range expansion (real-world multi-eps top out around 4-6).
+  private static final int     SEASON_EP_RANGE_MAX_SPAN = 5;
   private static final Pattern NUMBERS_2_PATTERN  = Pattern.compile("([0-9]{2})", Pattern.CASE_INSENSITIVE);
   private static final Pattern NUMBERS_3_PATTERN  = Pattern.compile("([0-9])([0-9]{2})", Pattern.CASE_INSENSITIVE);
 
@@ -90,11 +92,18 @@ public class TvShowEpisodeAndSeasonParser {
   private static final Pattern ANIME_PREPEND1     = Pattern.compile(
       "(Special|SP|OVA|OAV|Picture Drama)(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?)+(?=\\b|_)[^])}]*?(?:[\\[({][^])}]+[\\])}][ _.-]*)*?(?:[\\[({][\\da-f]{8}[\\])}])",
       Pattern.CASE_INSENSITIVE);
+  // FIX (#3290): the SEASON group in the anime patterns was capped at 3 digits, so a show that
+  // uses the release year as the season (e.g. "Season 1938" / "S1938E09") matched only the last
+  // three digits and resolved to season 193. The non-anime patterns already allow 4 digits.
   private static final Pattern ANIME_PREPEND2     = Pattern.compile(
-      "(?:S(?:eason)?\\s*(?=\\d))?(Specials|\\d{1,3})[\\/](?:[^\\/]+[\\/])*[^\\/]+(?:\\b|_)(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?)+(?=\\b|_)[^])}]*?(?:[\\[({][^])}]+[\\])}][ _.-]*)*?(?:[\\[({][\\da-f]{8}[\\])}])",
+      "(?:S(?:eason)?\\s*(?=\\d))?(Specials|\\d{1,4})[\\/](?:[^\\/]+[\\/])*[^\\/]+(?:\\b|_)(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?)+(?=\\b|_)[^])}]*?(?:[\\[({][^])}]+[\\])}][ _.-]*)*?(?:[\\[({][\\da-f]{8}[\\])}])",
       Pattern.CASE_INSENSITIVE);
+  // FIX (#3290): split first episode from continuation episodes. Continuation MUST start with
+  // an alpha episode marker (e/E/x/X) so number-only words inside the episode title
+  // (e.g. "S01E48 - 100 vs 1" or "S01E10_42_Things") are not consumed.
+  // group(1)=season, group(2)=first episode, group(3)=multi-episode continuation block.
   private static final Pattern ANIME_PREPEND3     = Pattern.compile(
-      "[-._ ]+S(?:eason ?)?(\\d{1,3})(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?)+(?=\\b|_)[^])}]*?(?:[\\[({][^])}]+[\\])}][ _.-]*)*?(?:[\\[({][\\da-f]{8}[\\])}])",
+          "[-._ ]+S(?:eason ?)?(\\d{1,4})[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?((?:[ _.-]*[eExX]p?[ .]?\\d{1,4}(?:[_ ]?v\\d+)?|-[0-9]{1,4})*)(?=\\b|_)[^])}]*?(?:[\\[({][^])}]+[\\])}][ _.-]*)*?(?:[\\[({][\\da-f]{8}[\\])}])",
       Pattern.CASE_INSENSITIVE);
   private static final Pattern ANIME_PREPEND4     = Pattern.compile(
       "((?=\\b|_))(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:-(\\d{1,3}))?(?:[_ ]?v\\d+)?)+(?=\\b|_)[^])}]*?(?:[\\[({][^])}]+[\\])}][ _.-]*)*?(?:[\\[({][\\da-f]{8}[\\])}])",
@@ -105,10 +114,11 @@ public class TvShowEpisodeAndSeasonParser {
       "(Special|SP|OVA|OAV|Picture Drama)(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?)+(?=\\b|_)[^\\])}]*?(?:[\\[({][^\\])}]+[\\])}][ _.-]*)*?[^\\]\\[)(}{\\\\/]*$",
       Pattern.CASE_INSENSITIVE);
   private static final Pattern ANIME_APPEND2      = Pattern.compile(
-      "(?:S(?:eason)?\\s*(?=\\d))?(Specials|\\d{1,3})[\\\\/](?:[^\\\\/]+[\\\\/])*[^\\\\/]+(?:\\b|_)[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?(?:\\b|_)[^\\])}]*?(?:[\\[({][^\\])}]+[\\])}][ _.-]*)*?[^\\]\\[)(}{\\\\/]*$",
+      "(?:S(?:eason)?\\s*(?=\\d))?(Specials|\\d{1,4})[\\\\/](?:[^\\\\/]+[\\\\/])*[^\\\\/]+(?:\\b|_)[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?(?:\\b|_)[^\\])}]*?(?:[\\[({][^\\])}]+[\\])}][ _.-]*)*?[^\\]\\[)(}{\\\\/]*$",
       Pattern.CASE_INSENSITIVE);
+  // FIX (#3290): same structural fix as ANIME_PREPEND3, applied to the no-hash variant.
   private static final Pattern ANIME_APPEND3      = Pattern.compile(
-      "[-._ ]+S(?:eason ?)?(\\d{1,3})(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?)+(?=\\b|_)[^\\])}]*?(?:[\\[({][^\\])}]+[\\])}][ _.-]*)*?[^\\]\\[)(}{\\\\/]*$",
+          "[-._ ]+S(?:eason ?)?(\\d{1,4})[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?((?:[ _.-]*[eExX]p?[ .]?\\d{1,4}(?:[_ ]?v\\d+)?|-[0-9]{1,4})*)(?=\\b|_)[^\\])}]*?(?:[\\[({][^\\])}]+[\\])}][ _.-]*)*?[^\\]\\[)(}{\\\\/]*$",
       Pattern.CASE_INSENSITIVE);
   private static final Pattern ANIME_APPEND4      = Pattern.compile(
       "((?=\\b|_))(?:[ _.-]*(?:ep?[ .]?)?(\\d{1,4})(?:[_ ]?v\\d+)?)+(?=\\b|_)[^\\])}]*?(?:[\\[({][^\\])}]+[\\])}][ _.-]*)*?[^\\]\\[)(}{\\\\/]*$",
@@ -119,13 +129,6 @@ public class TvShowEpisodeAndSeasonParser {
   }
 
   public static String cleanEpisodeTitle(String titleToClean, String tvShowName) {
-    // FileBot-style names wrap every technical tag in brackets AFTER the title (release group, codecs, channels,
-    // resolution, year, crc, ...). Strip all (...) / [...] groups and their contents up front - BEFORE the stopword/
-    // badword pass, which would otherwise drop only PART of a tag (e.g. "Remux" from "(Blu-ray Remux)") and strip the
-    // brackets, leaving a stray "Blu-ray" behind. The real episode title is the text OUTSIDE the brackets.
-    // (Side effect: an episode title with intentional parentheses loses them - acceptable for this fork.)
-    titleToClean = titleToClean.replaceAll("[\\(\\[][^\\[\\]()]*[\\)\\]]", " ");
-
     String basename = ParserUtils.removeStopwordsAndBadwordsFromTvEpisodeName(titleToClean.replaceAll("([\":<>|?*])", ""));
     basename = Utils.cleanFolderStackingMarkers(basename);// i know, but this needs no extension ;)
 
@@ -151,6 +154,8 @@ public class TvShowEpisodeAndSeasonParser {
     basename = StrgUtils.replaceUnicodeCharactersInverse(basename);
 
     basename = basename.replaceFirst("\\.\\w{1,4}$", ""); // remove extension if 1-4 chars
+    basename = basename.replaceFirst("[\\(\\[]\\d{4}[\\)\\]]", ""); // remove (xxxx) or [xxxx] as year
+    basename = basename.replaceFirst("[\\(\\[][A-Fa-f0-9]{8}[\\)\\]]", ""); // remove (xxxxxxxx) or [xxxxxxxx] as 8 byte crc
 
     return removeEpisodeVariantsFromTitle(basename);
   }
@@ -214,20 +219,11 @@ public class TvShowEpisodeAndSeasonParser {
       name = aired.name; // all further parsing with removed year pattern.
     }
 
-    // parse ANIME exclusively in front, unmodified - BUT skip it entirely when the filename
-    // already carries an explicit SxxExx marker. The greedy anime patterns (triggered by a
-    // trailing CRC hash like FileBot's "(CE6A79AC)") otherwise latch onto ANY stray number:
-    // a "Season N" folder, OR even a number inside the episode title ("...Are 140% Scarier"),
-    // and collapse the episode to that number, ignoring the real SxxExx. An explicit SxxExx is
-    // the most reliable signal, so it always wins.
+    // parse ANIME exclusively in front, unmodified
     String nameNoExt = name.replaceFirst("\\.\\w{1,4}$", ""); // remove extension if 1-4 chars
-    String fileOnly = FilenameUtils.getName(nameNoExt);
-    boolean hasExplicitSeasonEpisode = SEASON_MULTI_EP.matcher(fileOnly).find() || SEASON_EP_RANGE.matcher(fileOnly).find();
-    if (!hasExplicitSeasonEpisode) {
-      result = parseAnimeExclusive(result, nameNoExt);
-      if (!result.episodes.isEmpty()) {
-        return result;
-      }
+    result = parseAnimeExclusive(result, nameNoExt);
+    if (!result.episodes.isEmpty()) {
+      return result;
     }
 
     // first check ONLY filename!
@@ -739,8 +735,8 @@ public class TvShowEpisodeAndSeasonParser {
         int endEp = Integer.parseInt(m.group(3));
         // only treat as interval when end > start (strictly higher)
         if (endEp > startEp) {
-          // ignore more than 5 EPs in a range - this is mostly invalid!
-          if (endEp - startEp > 5) {
+          // ignore more than SEASON_EP_RANGE_MAX_SPAN EPs in a range - this is mostly invalid!
+          if (endEp - startEp > SEASON_EP_RANGE_MAX_SPAN) {
             LOGGER.trace("not adding range of found EPs - way too much '{}'(range)", endEp - startEp);
             continue; // or break; completely?
           }
@@ -844,8 +840,17 @@ public class TvShowEpisodeAndSeasonParser {
         LOGGER.debug("parsed as Anime PREPEND2 '{}'", name);
         try {
           int ep = Integer.parseInt(m.group(2));
+          int season = Integer.parseInt(m.group(1));
+          // FIX (#3290): when the filename has an explicit SxxExx marker, prefer it over the
+          // title-embedded number we just captured (e.g. "S01E31 - The 520 Cens Promise" must
+          // resolve to E31, not E520).
+          Matcher sxxexx = Pattern.compile("(?i)s(\\d{1,4})e(\\d{1,4})").matcher(FilenameUtils.getName(name));
+          if (sxxexx.find()) {
+            season = Integer.parseInt(sxxexx.group(1));
+            ep = Integer.parseInt(sxxexx.group(2));
+          }
           result.episodes.add(ep);
-          result.season = Integer.parseInt(m.group(1));
+          result.season = season;
         }
         catch (NumberFormatException nfe) {
         }
@@ -858,9 +863,33 @@ public class TvShowEpisodeAndSeasonParser {
       if (m.find()) {
         LOGGER.debug("parsed as Anime PREPEND3 '{}'", name);
         try {
-          int ep = Integer.parseInt(m.group(2));
-          result.episodes.add(ep);
           result.season = Integer.parseInt(m.group(1));
+          int firstEp = Integer.parseInt(m.group(2));
+          result.episodes.add(firstEp);
+          // FIX (#3290): handle multi-ep (S01E05E06) and range (S01E05-E07) in the continuation block.
+          String multi = m.group(3);
+          if (multi != null && !multi.isEmpty()) {
+            String stripped = multi.replaceAll("(?i)v\\d+", "");
+            Matcher rangeM = Pattern.compile("^-[eExX]?(\\d{1,4})$", Pattern.CASE_INSENSITIVE).matcher(stripped);
+            if (rangeM.matches()) {
+              int endEp = Integer.parseInt(rangeM.group(1));
+              if (endEp > firstEp && (endEp - firstEp) <= SEASON_EP_RANGE_MAX_SPAN) {
+                for (int ep = firstEp + 1; ep <= endEp; ep++) {
+                  result.episodes.add(ep);
+                }
+              }
+            }
+            else {
+              Matcher mEp = Pattern.compile("(\\d{1,4})").matcher(stripped);
+              while (mEp.find()) {
+                int ep = Integer.parseInt(mEp.group(1));
+                if (!result.episodes.contains(ep)) {
+                  result.episodes.add(ep);
+                }
+              }
+            }
+            Collections.sort(result.episodes);
+          }
         }
         catch (NumberFormatException nfe) {
         }
@@ -926,10 +955,17 @@ public class TvShowEpisodeAndSeasonParser {
         LOGGER.debug("parsed as Anime APPEND2 '{}'", name);
         try {
           int ep = Integer.parseInt(m.group(2));
+          int season = Integer.parseInt(m.group(1));
+          // FIX (#3290): same SxxExx preference as PREPEND2.
+          Matcher sxxexx = Pattern.compile("(?i)s(\\d{1,4})e(\\d{1,4})").matcher(FilenameUtils.getName(name));
+          if (sxxexx.find()) {
+            season = Integer.parseInt(sxxexx.group(1));
+            ep = Integer.parseInt(sxxexx.group(2));
+          }
           if (!result.episodes.contains(ep)) {
             result.episodes.add(ep);
           }
-          result.season = Integer.parseInt(m.group(1));
+          result.season = season;
         }
         catch (NumberFormatException nfe) {
         }
@@ -942,11 +978,37 @@ public class TvShowEpisodeAndSeasonParser {
       if (m.find()) {
         LOGGER.debug("parsed as Anime APPEND3 '{}'", name);
         try {
-          int ep = Integer.parseInt(m.group(2));
-          if (!result.episodes.contains(ep)) {
-            result.episodes.add(ep);
-          }
           result.season = Integer.parseInt(m.group(1));
+          int firstEp = Integer.parseInt(m.group(2));
+          if (!result.episodes.contains(firstEp)) {
+            result.episodes.add(firstEp);
+          }
+          // FIX (#3290): same multi-ep + range handling as PREPEND3.
+          String multi = m.group(3);
+          if (multi != null && !multi.isEmpty()) {
+            String stripped = multi.replaceAll("(?i)v\\d+", "");
+            Matcher rangeM = Pattern.compile("^-[eExX]?(\\d{1,4})$", Pattern.CASE_INSENSITIVE).matcher(stripped);
+            if (rangeM.matches()) {
+              int endEp = Integer.parseInt(rangeM.group(1));
+              if (endEp > firstEp && (endEp - firstEp) <= SEASON_EP_RANGE_MAX_SPAN) {
+                for (int ep = firstEp + 1; ep <= endEp; ep++) {
+                  if (!result.episodes.contains(ep)) {
+                    result.episodes.add(ep);
+                  }
+                }
+              }
+            }
+            else {
+              Matcher mEp = Pattern.compile("(\\d{1,4})").matcher(stripped);
+              while (mEp.find()) {
+                int ep = Integer.parseInt(mEp.group(1));
+                if (!result.episodes.contains(ep)) {
+                  result.episodes.add(ep);
+                }
+              }
+            }
+            Collections.sort(result.episodes);
+          }
         }
         catch (NumberFormatException nfe) {
         }

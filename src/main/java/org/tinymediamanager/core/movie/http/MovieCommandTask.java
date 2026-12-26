@@ -15,23 +15,28 @@
  */
 package org.tinymediamanager.core.movie.http;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tinymediamanager.core.ExportTemplate;
 import org.tinymediamanager.core.MediaEntityExporter;
 import org.tinymediamanager.core.MediaFileType;
+import org.tinymediamanager.core.PostProcess;
 import org.tinymediamanager.core.TmmResourceBundle;
+import org.tinymediamanager.core.Utils;
 import org.tinymediamanager.core.entities.MediaFile;
 import org.tinymediamanager.core.entities.MediaFileSubtitle;
 import org.tinymediamanager.core.http.AbstractCommandHandler;
@@ -39,12 +44,15 @@ import org.tinymediamanager.core.http.AbstractCommandHandler.CommandScope;
 import org.tinymediamanager.core.movie.MovieExporter;
 import org.tinymediamanager.core.movie.MovieList;
 import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamerProfile;
+import org.tinymediamanager.core.movie.MoviePostProcessExecutor;
 import org.tinymediamanager.core.movie.MovieScraperMetadataConfig;
 import org.tinymediamanager.core.movie.MovieSearchAndScrapeOptions;
 import org.tinymediamanager.core.movie.MovieSettings;
+import org.tinymediamanager.core.movie.connector.MovieNfoParser;
 import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.core.movie.tasks.MovieARDetectorTask;
+import org.tinymediamanager.core.movie.tasks.MovieAssignMovieSetTask;
 import org.tinymediamanager.core.movie.tasks.MovieFetchRatingsTask;
 import org.tinymediamanager.core.movie.tasks.MovieMissingArtworkDownloadTask;
 import org.tinymediamanager.core.movie.tasks.MovieReloadMediaInformationTask;
@@ -53,15 +61,23 @@ import org.tinymediamanager.core.movie.tasks.MovieScrapeTask;
 import org.tinymediamanager.core.movie.tasks.MovieSubtitleSearchAndDownloadTask;
 import org.tinymediamanager.core.movie.tasks.MovieTrailerDownloadTask;
 import org.tinymediamanager.core.movie.tasks.MovieUpdateDatasourceTask;
+import org.tinymediamanager.core.tasks.CleanUpUnwantedFilesTask;
 import org.tinymediamanager.core.tasks.ExportTask;
 import org.tinymediamanager.core.threading.TmmTask;
 import org.tinymediamanager.core.threading.TmmTaskManager;
 import org.tinymediamanager.core.threading.TmmThreadPool;
+import org.tinymediamanager.scraper.MediaMetadata;
 import org.tinymediamanager.scraper.MediaScraper;
 import org.tinymediamanager.scraper.ScraperType;
 import org.tinymediamanager.scraper.entities.MediaLanguages;
 import org.tinymediamanager.scraper.util.ListUtils;
 import org.tinymediamanager.scraper.util.ParserUtils;
+import org.tinymediamanager.scraper.util.VideoPHash;
+import org.tinymediamanager.thirdparty.FFmpeg;
+import org.tinymediamanager.thirdparty.FFprobe;
+import org.tinymediamanager.thirdparty.KodiRPC;
+import org.tinymediamanager.thirdparty.simkl.MovieSyncSimklTask;
+import org.tinymediamanager.thirdparty.trakttv.MovieSyncTraktTvTask;
 
 /**
  * the class {@link MovieCommandTask} handles movie related API calls
@@ -85,13 +101,19 @@ class MovieCommandTask extends TmmThreadPool {
 
   @Override
   protected void doInBackground() {
-    // 1. update commands
+    // 1. update library commands (datasources, NFO, mediainfo)
     updateDataSources();
+    readNfo();
     reloadMediaInfo();
+    calculateChecksum();
     aspectRatioDetection();
 
-    // 2. scrape commands
+    // 2. scrape commands (incl. ratings)
     scrape();
+    assignMovieSet();
+
+    // 2.2 set watched state (after scraping, before the other phases)
+    setWatched();
 
     // 3. download trailer
     downloadTrailer();
@@ -105,25 +127,39 @@ class MovieCommandTask extends TmmThreadPool {
     // 6. rename
     rename();
 
-    // 7. export
+    // 7. export (export templates + NFO)
     export();
+    writeNfo();
+
+    // 8. cleanup unwanted leftover files
+    cleanup();
+
+    // 9. post process (external scripts)
+    postProcess();
+
+    // 10. notify/sync external services (Kodi, Trakt, Simkl)
+    updateKodi();
+    syncTrakt();
+    syncSimkl();
   }
 
   private void updateDataSources() {
-    Set<Path> dataSources = new TreeSet<>();
+      Set<Path> targets = new TreeSet<>();
+      boolean hasPathScope = false;
     List<Movie> existingMovies = new ArrayList<>(movieList.getMovies());
 
     for (AbstractCommandHandler.Command command : commands) {
       if ("update".equals(command.action)) {
-        dataSources.addAll(getDataSourcesForScope(command.scope));
+          targets.addAll(getDataSourcesForScope(command.scope));
+          hasPathScope |= command.scope != null && "path".equals(command.scope.name);
       }
     }
 
-    if (!dataSources.isEmpty()) {
+      if (!targets.isEmpty()) {
       setTaskName(TmmResourceBundle.getString("update.datasource"));
       publishState(TmmResourceBundle.getString("update.datasource"), getProgressDone());
 
-      activeTask = new MovieUpdateDatasourceTask(dataSources);
+          activeTask = hasPathScope ? MovieUpdateDatasourceTask.forPaths(targets) : MovieUpdateDatasourceTask.forDataSources(targets);
       activeTask.run(); // blocking
 
       // done
@@ -178,6 +214,158 @@ class MovieCommandTask extends TmmThreadPool {
     }
 
     return dataSources;
+  }
+
+  private void calculateChecksum() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("calculateChecksum".equals(command.action)) {
+        LOGGER.debug("HTTP API: Calculating checksums - '{}'", command);
+
+        String type = StringUtils.defaultIfBlank(command.args.get("type"), "crc32").toLowerCase();
+        boolean crc32 = type.contains("all") || type.contains("crc32");
+        boolean phash = type.contains("all") || type.contains("phash");
+
+        if (phash && !FFprobe.isAvailable() && !FFmpeg.isAvailable()) {
+          LOGGER.warn("Cannot generate perceptual hash - FFprobe/FFmpeg could not be found");
+          phash = false;
+        }
+
+        List<Movie> movies = getMoviesForScope(command.scope);
+        if (movies.isEmpty()) {
+          continue;
+        }
+
+        if (crc32) {
+          calculateCrc32(movies);
+        }
+        if (phash) {
+          calculatePHash(movies);
+        }
+      }
+    }
+  }
+
+  private void calculateCrc32(List<Movie> movies) {
+    String taskName = TmmResourceBundle.getString("checksum.crc32.calculate");
+    setTaskName(taskName);
+    publishState(taskName, getProgressDone());
+
+    int i = 0;
+    for (Movie movie : movies) {
+      MediaFile main = movie.getMainVideoFile();
+      if (main != null && main.getCRC32().isEmpty()) {
+        String crc = Utils.getCRC32(main.getFileAsPath());
+        if (!crc.isEmpty()) {
+          main.setCRC32(crc);
+          movie.saveToDb();
+        }
+      }
+
+      publishState(taskName, ++i);
+      if (cancel) {
+        return;
+      }
+    }
+  }
+
+  private void calculatePHash(List<Movie> movies) {
+    String taskName = TmmResourceBundle.getString("checksum.phash.calculate");
+    setTaskName(taskName);
+    publishState(taskName, getProgressDone());
+
+    int i = 0;
+    for (Movie movie : movies) {
+      MediaFile main = movie.getMainVideoFile();
+      if (main != null && main.getPHash().isEmpty()) {
+        try {
+          String phash = VideoPHash.generate(main.getFileAsPath());
+          if (!phash.isEmpty()) {
+            main.setPHash(phash);
+            movie.saveToDb();
+          }
+        }
+        catch (IOException | InterruptedException e) {
+          LOGGER.debug("Error generating PHASH for movie '{}': {}", movie.getTitle(), e.getMessage());
+        }
+      }
+
+      publishState(taskName, ++i);
+      if (cancel) {
+        return;
+      }
+    }
+  }
+
+  private void readNfo() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("readNfo".equals(command.action)) {
+        LOGGER.debug("HTTP API: Reading NFO files - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          setTaskName(TmmResourceBundle.getString("movie.readnfo"));
+          publishState(TmmResourceBundle.getString("movie.readnfo"), getProgressDone());
+
+          int i = 0;
+          for (Movie movie : movies) {
+            Movie tempMovie = null;
+
+            // process all registered NFOs
+            for (MediaFile mf : movie.getMediaFiles(MediaFileType.NFO)) {
+              // at the first NFO we get a movie object
+              if (tempMovie == null) {
+                try {
+                  tempMovie = MovieNfoParser.parseNfo(mf.getFileAsPath()).toMovie();
+                }
+                catch (Exception ignored) {
+                  // just ignore
+                }
+                continue;
+              }
+
+              // every other NFO gets merged into that temp. movie object
+              try {
+                tempMovie.merge(MovieNfoParser.parseNfo(mf.getFileAsPath()).toMovie());
+              }
+              catch (Exception ignored) {
+              }
+            }
+
+            // no MF (yet)? try to find NFO...
+            // it might have been added w/o UDS, and since we FORCE a read...
+            if (tempMovie == null) {
+              MediaFile vid = movie.getMainVideoFile();
+              if (vid != null) {
+                String name = vid.getFilenameWithoutStacking();
+                name = FilenameUtils.getBaseName(name) + ".nfo";
+                Path nfo = vid.getFileAsPath().getParent().resolve(name);
+                if (Files.exists(nfo)) {
+                  movie.addToMediaFiles(new MediaFile(nfo));
+                  try {
+                    tempMovie = MovieNfoParser.parseNfo(nfo).toMovie();
+                  }
+                  catch (Exception ignored) {
+                    // just ignore
+                  }
+                }
+              }
+            }
+
+            // did we get movie data from our NFOs
+            if (tempMovie != null) {
+              // force merge it to the actual movie object
+              movie.forceMerge(tempMovie);
+              movie.saveToDb();
+            }
+
+            publishState(TmmResourceBundle.getString("movie.readnfo"), ++i);
+            if (cancel) {
+              return;
+            }
+          }
+        }
+      }
+    }
   }
 
   private void reloadMediaInfo() {
@@ -245,6 +433,7 @@ class MovieCommandTask extends TmmThreadPool {
           MovieScrapeTask.MovieScrapeParams movieScrapeParams = new MovieScrapeTask.MovieScrapeParams(new ArrayList<>(moviesToScrape), options,
               config);
           movieScrapeParams.setOverwriteExistingItems(!settings.isDoNotOverwriteExistingData());
+          movieScrapeParams.setForceOverwrite(settings.isForceOverwrite());
           MovieScrapeTask task = new MovieScrapeTask(movieScrapeParams);
           task.setRunInBackground(true); // to avoid smart scrape dialog
 
@@ -277,7 +466,7 @@ class MovieCommandTask extends TmmThreadPool {
           activeTask = task;
           activeTask.run(); // blocking
 
-          // wait for other tmm threads (artwork download et all)
+          // wait for other tmm threads (artwork download et al.)
           while (TmmTaskManager.getInstance().isPoolRunning()) {
             try {
               Thread.sleep(2000);
@@ -289,6 +478,68 @@ class MovieCommandTask extends TmmThreadPool {
 
           // done
           activeTask = null;
+        }
+      }
+    }
+  }
+
+  private void assignMovieSet() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("assignMovieSet".equals(command.action)) {
+        LOGGER.debug("HTTP API: Assigning movies to their movie sets - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          setTaskName(TmmResourceBundle.getString("movie.assignmovieset"));
+          publishState(TmmResourceBundle.getString("movie.assignmovieset"), getProgressDone());
+
+          activeTask = new MovieAssignMovieSetTask(movies);
+          activeTask.run(); // blocking
+
+          // done
+          activeTask = null;
+        }
+      }
+    }
+  }
+
+  private void setWatched() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("setWatched".equals(command.action)) {
+        LOGGER.debug("HTTP API: Setting watched state - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (movies.isEmpty()) {
+          continue;
+        }
+
+        boolean watched = getBoolArg(command, "watched", true);
+
+        int playcount = watched ? 1 : 0;
+        if (StringUtils.isNotBlank(command.args.get("playcount"))) {
+          try {
+            playcount = Integer.parseInt(command.args.get("playcount").strip());
+          }
+          catch (NumberFormatException e) {
+            LOGGER.debug("Could not parse playcount from command - '{}'", command.args.get("playcount"));
+          }
+        }
+
+        setTaskName(TmmResourceBundle.getString("movie.setwatched"));
+        publishState(TmmResourceBundle.getString("movie.setwatched"), getProgressDone());
+
+        int i = 0;
+        for (Movie movie : movies) {
+          movie.setWatched(watched);
+          movie.setPlaycount(playcount);
+          movie.setLastWatched(watched ? new Date() : null);
+          movie.writeNFO();
+          movie.saveToDb();
+
+          publishState(TmmResourceBundle.getString("movie.setwatched"), ++i);
+          if (cancel) {
+            return;
+          }
         }
       }
     }
@@ -392,7 +643,9 @@ class MovieCommandTask extends TmmThreadPool {
           setTaskName(TmmResourceBundle.getString("movie.download.subtitles"));
           publishState(TmmResourceBundle.getString("movie.download.subtitles"), getProgressDone());
 
-          activeTask = new MovieSubtitleSearchAndDownloadTask(moviesToProcess, mediaLanguages);
+          MovieSubtitleSearchAndDownloadTask task = new MovieSubtitleSearchAndDownloadTask(moviesToProcess, mediaLanguages);
+          task.setForceBestMatch(getBoolArg(command, "forceBestMatch", settings.isSubtitleForceBestMatch()));
+          activeTask = task;
           activeTask.run();
 
           // done
@@ -504,6 +757,10 @@ class MovieCommandTask extends TmmThreadPool {
         }
 
         String templateName = command.args.get("template");
+        if (StringUtils.isBlank(templateName)) {
+          continue;
+        }
+
         ExportTemplate template = MediaEntityExporter.findTemplates(MediaEntityExporter.TemplateType.MOVIE)
             .stream()
             .filter(t -> t.getPath().endsWith(templateName))
@@ -539,6 +796,170 @@ class MovieCommandTask extends TmmThreadPool {
     }
   }
 
+  private void writeNfo() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("writeNfo".equals(command.action)) {
+        LOGGER.debug("HTTP API: Writing NFO files - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          setTaskName(TmmResourceBundle.getString("movie.rewritenfo"));
+          publishState(TmmResourceBundle.getString("movie.rewritenfo"), getProgressDone());
+
+          int i = 0;
+          for (Movie movie : movies) {
+            movie.writeNFO();
+            movie.saveToDb();
+
+            publishState(TmmResourceBundle.getString("movie.rewritenfo"), ++i);
+            if (cancel) {
+              return;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private void cleanup() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("cleanup".equals(command.action)) {
+        LOGGER.debug("HTTP API: Cleaning up unwanted files - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          boolean dryRun = getBoolArg(command, "dryRun", false);
+
+          setTaskName(TmmResourceBundle.getString("cleanupfiles"));
+          publishState(TmmResourceBundle.getString("cleanupfiles"), getProgressDone());
+
+          activeTask = new CleanUpUnwantedFilesTask(movies, dryRun);
+          activeTask.run(); // blocking
+
+          // done
+          activeTask = null;
+        }
+      }
+    }
+  }
+
+  private void postProcess() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("postProcess".equals(command.action)) {
+        LOGGER.debug("HTTP API: Post processing - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          for (PostProcess process : new ArrayList<>(settings.getPostProcess())) {
+            if (cancel) {
+              return;
+            }
+
+            setTaskName(TmmResourceBundle.getString("Settings.postprocessing") + " - " + process.getName());
+            publishState(TmmResourceBundle.getString("Settings.postprocessing") + " - " + process.getName(), getProgressDone());
+
+            activeTask = new MoviePostProcessExecutor(process, movies);
+            activeTask.run(); // blocking
+
+            // done
+            activeTask = null;
+          }
+        }
+      }
+    }
+  }
+
+  private void updateKodi() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("updateKodi".equals(command.action)) {
+        LOGGER.debug("HTTP API: Refreshing Kodi library - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          setTaskName(TmmResourceBundle.getString("kodi.rpc.refreshnfo"));
+          publishState(TmmResourceBundle.getString("kodi.rpc.refreshnfo"), getProgressDone());
+
+          KodiRPC kodiRPC = KodiRPC.getInstance();
+          int i = 0;
+          for (Movie movie : movies) {
+            kodiRPC.refreshFromNfo(movie);
+
+            publishState(TmmResourceBundle.getString("kodi.rpc.refreshnfo"), ++i);
+            if (cancel) {
+              return;
+            }
+          }
+
+          // we have updated at least one movie, so we need to re-match the movies
+          try {
+            // need some time to propagate the new movieId
+            Thread.sleep(1000);
+          }
+          catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+          kodiRPC.updateMovieMappings();
+        }
+      }
+    }
+  }
+
+  private void syncTrakt() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("syncTrakt".equals(command.action)) {
+        LOGGER.debug("HTTP API: Syncing to Trakt.tv - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          setTaskName(TmmResourceBundle.getString("movie.synctrakt.selected"));
+          publishState(TmmResourceBundle.getString("movie.synctrakt.selected"), getProgressDone());
+
+          MovieSyncTraktTvTask task = new MovieSyncTraktTvTask(movies);
+          task.setSyncCollection(getBoolArg(command, "collection", true));
+          task.setSyncWatched(getBoolArg(command, "watched", true));
+          task.setSyncRating(getBoolArg(command, "rating", true));
+
+          activeTask = task;
+          activeTask.run(); // blocking
+
+          // done
+          activeTask = null;
+        }
+      }
+    }
+  }
+
+  private void syncSimkl() {
+    for (AbstractCommandHandler.Command command : commands) {
+      if ("syncSimkl".equals(command.action)) {
+        LOGGER.debug("HTTP API: Syncing to Simkl.com - '{}'", command);
+        List<Movie> movies = getMoviesForScope(command.scope);
+
+        if (!movies.isEmpty()) {
+          setTaskName(TmmResourceBundle.getString("movie.syncsimkl.watched"));
+          publishState(TmmResourceBundle.getString("movie.syncsimkl.watched"), getProgressDone());
+
+          MovieSyncSimklTask task = new MovieSyncSimklTask(movies);
+          task.setSyncWatched(true);
+
+          activeTask = task;
+          activeTask.run(); // blocking
+
+          // done
+          activeTask = null;
+        }
+      }
+    }
+  }
+
+  private boolean getBoolArg(AbstractCommandHandler.Command command, String key, boolean defaultValue) {
+    String value = command.args.get(key);
+    if (StringUtils.isBlank(value)) {
+      return defaultValue;
+    }
+    return Boolean.parseBoolean(value);
+  }
+
   private List<Movie> getMoviesForScope(CommandScope scope) {
     List<Movie> moviesToProcess = new ArrayList<>();
     if (StringUtils.isBlank(scope.name)) {
@@ -555,6 +976,14 @@ class MovieCommandTask extends TmmThreadPool {
 
           moviesToProcess.addAll(movieList.getMovies().stream().filter(movie -> paths.contains(movie.getPathNIO().toAbsolutePath())).toList());
         }
+        break;
+
+      case "tmdbId":
+        moviesToProcess.addAll(getMoviesByIds(scope.args, MediaMetadata.TMDB));
+        break;
+
+      case "imdbId":
+        moviesToProcess.addAll(getMoviesByIds(scope.args, MediaMetadata.IMDB));
         break;
 
       case "dataSource":
@@ -589,8 +1018,41 @@ class MovieCommandTask extends TmmThreadPool {
         break;
     }
 
-    // filter out locked ones
-    return moviesToProcess.stream().filter(movie -> !movie.isLocked()).collect(Collectors.toList());
+    // filter out locked ones and remove duplicates
+    List<Movie> result = new ArrayList<>();
+    for (Movie movie : AbstractCommandHandler.distinctByIdentity(moviesToProcess)) {
+      if (!movie.isLocked()) {
+        result.add(movie);
+      }
+    }
+    return result;
+  }
+
+  private List<Movie> getMoviesByIds(String[] args, String idKey) {
+    List<Movie> moviesToProcess = new ArrayList<>();
+
+    for (Movie movie : movieList.getMovies()) {
+      if (matchesId(movie.getIds().get(idKey), args)) {
+        moviesToProcess.add(movie);
+      }
+    }
+
+    return moviesToProcess;
+  }
+
+  private boolean matchesId(Object id, String[] args) {
+    if (id == null || args == null) {
+      return false;
+    }
+
+    String idString = String.valueOf(id);
+    for (String arg : args) {
+      if (StringUtils.isNotBlank(arg) && arg.strip().equals(idString)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   @Override

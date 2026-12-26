@@ -15,15 +15,34 @@
  */
 package org.tinymediamanager.ui.movies.dialogs;
 
-import java.awt.BorderLayout;
-import java.awt.Font;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import ca.odell.glazedlists.BasicEventList;
+import ca.odell.glazedlists.EventList;
+import ca.odell.glazedlists.GlazedLists;
+import ca.odell.glazedlists.swing.DefaultEventSelectionModel;
+import ca.odell.glazedlists.swing.GlazedListsSwing;
+import net.miginfocom.swing.MigLayout;
+import org.tinymediamanager.core.AbstractModelObject;
+import org.tinymediamanager.core.RenamerPreviewContainer;
+import org.tinymediamanager.core.RenamerPreviewContainer.MediaFileTypeContainer;
+import org.tinymediamanager.core.TmmResourceBundle;
+import org.tinymediamanager.core.movie.MovieComparator;
+import org.tinymediamanager.core.movie.MovieModuleManager;
+import org.tinymediamanager.core.movie.MovieSettings;
+import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerPreview;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
+import org.tinymediamanager.core.movie.tasks.MovieRenameTask;
+import org.tinymediamanager.core.threading.TmmTaskManager;
+import org.tinymediamanager.core.threading.TmmThreadPool;
+import org.tinymediamanager.ui.IconManager;
+import org.tinymediamanager.ui.TmmFontHelper;
+import org.tinymediamanager.ui.TmmUILayoutStore;
+import org.tinymediamanager.ui.components.label.TmmLabel;
+import org.tinymediamanager.ui.components.table.RenamerTableFormat;
+import org.tinymediamanager.ui.components.table.TmmTable;
+import org.tinymediamanager.ui.components.table.TmmTableFormat;
+import org.tinymediamanager.ui.components.table.TmmTableModel;
+import org.tinymediamanager.ui.dialogs.TmmDialog;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -43,36 +62,15 @@ import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
 import javax.swing.event.TableColumnModelEvent;
 import javax.swing.event.TableColumnModelListener;
-
-import org.tinymediamanager.core.AbstractModelObject;
-import org.tinymediamanager.core.RenamerPreviewContainer;
-import org.tinymediamanager.core.RenamerPreviewContainer.MediaFileTypeContainer;
-import org.tinymediamanager.core.TmmResourceBundle;
-import org.tinymediamanager.core.movie.MovieComparator;
-import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamerPreview;
-import org.tinymediamanager.core.movie.MovieRenamerProfile;
-import org.tinymediamanager.core.movie.MovieSettings;
-import org.tinymediamanager.core.movie.entities.Movie;
-import org.tinymediamanager.core.movie.tasks.MovieRenameTask;
-import org.tinymediamanager.core.threading.TmmTaskManager;
-import org.tinymediamanager.core.threading.TmmThreadPool;
-import org.tinymediamanager.ui.IconManager;
-import org.tinymediamanager.ui.TmmFontHelper;
-import org.tinymediamanager.ui.TmmUILayoutStore;
-import org.tinymediamanager.ui.components.label.TmmLabel;
-import org.tinymediamanager.ui.components.table.TmmTable;
-import org.tinymediamanager.ui.components.table.TmmTableFormat;
-import org.tinymediamanager.ui.components.table.TmmTableModel;
-import org.tinymediamanager.ui.dialogs.TmmDialog;
-import org.tinymediamanager.ui.renderer.RenamerCellRenderer;
-
-import ca.odell.glazedlists.BasicEventList;
-import ca.odell.glazedlists.EventList;
-import ca.odell.glazedlists.GlazedLists;
-import ca.odell.glazedlists.swing.DefaultEventSelectionModel;
-import ca.odell.glazedlists.swing.GlazedListsSwing;
-import net.miginfocom.swing.MigLayout;
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The class MovieRenamerPreviewDialog. generate a preview which movies have to be renamed.
@@ -330,34 +328,6 @@ public class MovieRenamerPreviewDialog extends TmmDialog {
       col = new Column(TmmResourceBundle.getString("metatag.movie"), "title", container -> ((Movie) container.get()).getTitleSortable(),
           String.class);
       col.setCellTooltip(container -> ((Movie) container.get()).getTitleSortable());
-      addColumn(col);
-    }
-  }
-
-  private static class RenamerTableFormat extends TmmTableFormat<MediaFileTypeContainer> {
-    public RenamerTableFormat() {
-      /*
-       * duped status
-       */
-      Column col = new Column("", "indicator", container -> container.duped ? IconManager.TABLE_ALERT : null, ImageIcon.class);
-      col.setMinWidth(24);
-      col.setMaxWidth(24);
-      col.setColumnResizeable(false);
-      col.setCellTooltip(container -> container.duped ? TmmResourceBundle.getString("renamer.duplicate") : null);
-      addColumn(col);
-
-      /*
-       * old filename
-       */
-      col = new Column(TmmResourceBundle.getString("renamer.oldfiles"), "oldFilename", container -> container, MediaFileTypeContainer.class);
-      col.setCellRenderer(RenamerCellRenderer.forOldFilenames());
-      addColumn(col);
-
-      /*
-       * new filename
-       */
-      col = new Column(TmmResourceBundle.getString("renamer.newfiles"), "newFilename", container -> container, MediaFileTypeContainer.class);
-      col.setCellRenderer(RenamerCellRenderer.forNewFilenames());
       addColumn(col);
     }
   }

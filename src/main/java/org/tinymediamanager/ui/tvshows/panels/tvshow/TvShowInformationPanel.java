@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import javax.swing.Icon;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -56,9 +57,11 @@ import org.tinymediamanager.ui.components.panel.IdLinkPanel;
 import org.tinymediamanager.ui.components.textfield.LinkTextArea;
 import org.tinymediamanager.ui.components.textfield.ReadOnlyTextPane;
 import org.tinymediamanager.ui.components.textfield.ReadOnlyTextPaneHTML;
+import org.tinymediamanager.ui.images.MultiIcon;
 import org.tinymediamanager.ui.panels.InformationPanel;
 import org.tinymediamanager.ui.panels.MediaInformationLogosPanel;
 import org.tinymediamanager.ui.panels.RatingPanel;
+import org.tinymediamanager.ui.panels.ScrollablePanel;
 import org.tinymediamanager.ui.tvshows.TvShowSelectionModel;
 
 import net.miginfocom.swing.MigLayout;
@@ -159,15 +162,32 @@ public class TvShowInformationPanel extends InformationPanel {
     };
 
     tvShowSelectionModel.addPropertyChangeListener(propertyChangeListener);
+
+    // live-update the tv show name icon when the "new tv show icon" setting is toggled
+    TvShowModuleManager.getInstance().getSettings().addPropertyChangeListener(e -> {
+      if ("showNewTvShowIcon".equals(e.getPropertyName())) {
+        TvShow tvShow = tvShowSelectionModel.getSelectedTvShow();
+        if (tvShow != null) {
+          setTvShowNameIcon(tvShow);
+        }
+      }
+    });
+  }
+
+  private void setTvShowNameIcon(TvShow tvShow) {
+    Icon lockIcon = tvShow.isLocked() ? IconManager.LOCK_BLUE : null;
+    boolean showNewIcon = TvShowModuleManager.getInstance().getSettings().isShowNewTvShowIcon();
+    Icon newIcon = (showNewIcon && tvShow.isNewlyAdded()) ? IconManager.NEW_GREEN2 : null;
+    lblTvShowName.setIcon(MultiIcon.of(newIcon, lockIcon));
   }
 
   private void changeTvShow(TvShow tvShow) {
     lblTvShowName.setText(tvShow.getTitle());
-    lblTvShowName.setIcon(tvShow.isLocked() ? IconManager.LOCK_BLUE : null);
+    setTvShowNameIcon(tvShow);
     lblOriginalTitle.setText(tvShow.getOriginalTitle());
     lblYear.setText(getIntegerAsStringWoZero(tvShow.getYear()));
     lblPremiered.setText(tvShow.getFirstAiredAsString());
-    lblCertification.setText(tvShow.getCertification().getLocalizedName());
+    lblCertification.setText(tvShow.getCertification() != null ? tvShow.getCertification().getLocalizedName() : "");
     lblRuntime.setText(convertRuntime(tvShow.getRuntime()));
     taGenres.setText(tvShow.getGenresAsString());
     lblStatus.setText(tvShow.getStatus().getLocalizedName());
@@ -259,7 +279,7 @@ public class TvShowInformationPanel extends InformationPanel {
       }
     }
     {
-      JPanel panelRight = new JPanel();
+      JPanel panelRight = new ScrollablePanel();
       panelRight
           .setLayout(new MigLayout("insets n 0 n n, hidemode 2", "[100lp,grow]", "[][shrink 0][][shrink 0][][shrink 0][][]15lp[][grow,top][][][][]"));
 
@@ -355,7 +375,7 @@ public class TvShowInformationPanel extends InformationPanel {
       }
       {
         ratingPanel = new RatingPanel();
-        panelRight.add(ratingPanel, "flowx,cell 0 2,aligny center");
+        panelRight.add(ratingPanel, "cell 0 2,growx,wmin 0,aligny center");
       }
       {
         JSeparator sepLogos = new JSeparator();
@@ -363,7 +383,7 @@ public class TvShowInformationPanel extends InformationPanel {
       }
       {
         panelLogos = new MediaInformationLogosPanel();
-        panelRight.add(panelLogos, "cell 0 4,growx");
+        panelRight.add(panelLogos, "cell 0 4,growx,wmin 0");
       }
       {
         panelRight.add(new JSeparator(), "cell 0 5,growx");

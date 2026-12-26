@@ -137,77 +137,76 @@ import com.fasterxml.jackson.annotation.JsonSetter;
  * @author Manuel Laggner / Myron Boyle
  */
 public class Movie extends MediaEntity implements IMediaInformation {
-  private static final Logger                   LOGGER                     = LoggerFactory.getLogger(Movie.class);
-  private static final Comparator<MediaFile>    MEDIA_FILE_COMPARATOR      = new MovieMediaFileComparator();
-  private static final Comparator<MediaTrailer> TRAILER_QUALITY_COMPARATOR = new MediaTrailer.QualityComparator();
+  private static final Logger                LOGGER                   = LoggerFactory.getLogger(Movie.class);
+  private static final Comparator<MediaFile> MEDIA_FILE_COMPARATOR    = new MovieMediaFileComparator();
 
   @JsonProperty
-  private String                                englishTitle               = "";
+  private String                             englishTitle             = "";
   @JsonProperty
-  private String                                sortTitle                  = "";
+  private String                             sortTitle                = "";
   @JsonProperty
-  private String                                tagline                    = "";
+  private String                             tagline                  = "";
   @JsonProperty
-  private int                                   runtime                    = 0;
+  private int                                runtime                  = 0;
   @JsonProperty
-  private boolean                               watched                    = false;
+  private boolean                            watched                  = false;
   @JsonProperty
-  private int                                   playcount                  = 0;
+  private int                                playcount                = 0;
   @JsonProperty
-  private Date                                  lastWatched                = null;
+  private Date                               lastWatched              = null;
   @JsonProperty
-  private boolean                               isDisc                     = false;
+  private boolean                            isDisc                   = false;
   @JsonProperty
-  private String                                spokenLanguages            = "";
+  private String                             spokenLanguages          = "";
   @JsonProperty
-  private String                                country                    = "";
+  private String                             country                  = "";
   @JsonProperty
   @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
-  private Date                                  releaseDate                = null;
+  private Date                               releaseDate              = null;
   @JsonProperty
-  private boolean                               multiMovieDir              = false;                               // we detected more movies in
-                                                                                                                  // same folder
+  private boolean                            multiMovieDir            = false;                               // we detected more movies in
+                                                                                                             // same folder
   @JsonProperty
-  private int                                   top250                     = 0;
+  private int                                top250                   = 0;
   @JsonProperty
-  private MediaSource                           mediaSource                = MediaSource.UNKNOWN;                 // DVD, Bluray, etc
+  private MediaSource                        mediaSource              = MediaSource.UNKNOWN;                 // DVD, Bluray, etc
   @JsonProperty
-  private boolean                               videoIn3D                  = false;
+  private boolean                            videoIn3D                = false;
   @JsonProperty
-  private MediaCertification                    certification              = MediaCertification.UNKNOWN;
+  private MediaCertification                 certification            = MediaCertification.UNKNOWN;
   @JsonProperty
-  private UUID                                  movieSetId;
+  private UUID                               movieSetId;
   @JsonProperty
-  private MovieEdition                          edition                    = MovieEdition.NONE;
+  private MovieEdition                       edition                  = MovieEdition.NONE;
   @JsonProperty
-  private boolean                               stacked                    = false;
+  private boolean                            stacked                  = false;
   @JsonProperty
-  private boolean                               offline                    = false;
+  private boolean                            offline                  = false;
 
   @JsonProperty
-  private final List<MediaGenres>               genres                     = new CopyOnWriteArrayList<>();
+  private final List<MediaGenres>            genres                   = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<String>                    extraThumbs                = new CopyOnWriteArrayList<>();
+  private final List<String>                 extraThumbs              = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<String>                    extraFanarts               = new CopyOnWriteArrayList<>();
+  private final List<String>                 extraFanarts             = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<Person>                    actors                     = new CopyOnWriteArrayList<>();
+  private final List<Person>                 actors                   = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<Person>                    crew                       = new CopyOnWriteArrayList<>();
+  private final List<Person>                 crew                     = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<MediaTrailer>              trailer                    = new CopyOnWriteArrayList<>();
+  private final List<MediaTrailer>           trailer                  = new CopyOnWriteArrayList<>();
   @JsonProperty
-  private final List<String>                    showlinks                  = new CopyOnWriteArrayList<>();
+  private final List<String>                 showlinks                = new CopyOnWriteArrayList<>();
 
-  private MovieSet                              movieSet;
-  private String                                titleSortable              = "";
-  private String                                originalTitleSortable      = "";
-  private String                                localizedSpokenLanguages   = "";
+  private MovieSet                           movieSet;
+  private String                             titleSortable            = "";
+  private String                             originalTitleSortable    = "";
+  private String                             localizedSpokenLanguages = "";
 
   /**
    * Cached mediainfo snaphot to avoid expensive recalculation.
    */
-  private MediaInfoSnapshot                     mediaInfoSnapshot          = null;
+  private MediaInfoSnapshot                  mediaInfoSnapshot        = null;
 
   /**
    * Instantiates a new movie. To initialize the propertychangesupport after loading
@@ -331,6 +330,16 @@ public class Movie extends MediaEntity implements IMediaInformation {
 
     // if we have added a trailer, also update the trailer list
     if (mediaFile.getType() == MediaFileType.TRAILER) {
+      mixinLocalTrailers();
+    }
+  }
+
+  @Override
+  public void replaceAllMediaFiles(List<MediaFile> mediaFiles) {
+    super.replaceAllMediaFiles(mediaFiles);
+
+    // re-sync the local trailer list if a trailer has been replaced
+    if (mediaFiles != null && mediaFiles.stream().anyMatch(mediaFile -> mediaFile != null && mediaFile.getType() == MediaFileType.TRAILER)) {
       mixinLocalTrailers();
     }
   }
@@ -794,18 +803,24 @@ public class Movie extends MediaEntity implements IMediaInformation {
   }
 
   /**
-   * Sets the metadata.
-   * 
+   * Set the metadata of this movie.
+   *
    * @param metadata
-   *          the new metadata
+   *          the scraped metadata
    * @param config
-   *          the config
+   *          the fields to set
+   * @param overwriteExistingItems
+   *          should existing values be overwritten
+   * @param forceOverwrite
+   *          should empty scraped values also overwrite existing values (only effective together with overwriteExistingItems)
    */
-  public void setMetadata(MediaMetadata metadata, List<MovieScraperMetadataConfig> config, boolean overwriteExistingItems) {
+  public void setMetadata(MediaMetadata metadata, List<MovieScraperMetadataConfig> config, boolean overwriteExistingItems, boolean forceOverwrite) {
     if (locked) {
       LOGGER.debug("movie locked, but setMetadata has been called!");
       return;
     }
+
+    boolean force = forceOverwrite && overwriteExistingItems;
 
     // check if metadata has at least an id (aka it is not empty)
     if (metadata == null || metadata.getIds().isEmpty()) {
@@ -867,7 +882,7 @@ public class Movie extends MediaEntity implements IMediaInformation {
     }
 
     // set chosen metadata
-    if (config.contains(MovieScraperMetadataConfig.TITLE) && StringUtils.isNotBlank(metadata.getTitle())
+    if (config.contains(MovieScraperMetadataConfig.TITLE) && (force || StringUtils.isNotBlank(metadata.getTitle()))
         && (overwriteExistingItems || newEntity || StringUtils.isBlank(getTitle()))) {
       // Capitalize first letter of title if setting is set!
       if (settings.getCapitalWordsInTitles()) {
@@ -878,7 +893,7 @@ public class Movie extends MediaEntity implements IMediaInformation {
       }
     }
 
-    if (config.contains(MovieScraperMetadataConfig.ORIGINAL_TITLE) && StringUtils.isNotBlank(metadata.getOriginalTitle())
+    if (config.contains(MovieScraperMetadataConfig.ORIGINAL_TITLE) && (force || StringUtils.isNotBlank(metadata.getOriginalTitle()))
         && (overwriteExistingItems || StringUtils.isBlank(getOriginalTitle()))) {
       // Capitalize first letter of original title if setting is set!
       if (settings.getCapitalWordsInTitles()) {
@@ -889,7 +904,7 @@ public class Movie extends MediaEntity implements IMediaInformation {
       }
     }
 
-    if (config.contains(MovieScraperMetadataConfig.ENGLISH_TITLE) && StringUtils.isNotBlank(metadata.getEnglishTitle())
+    if (config.contains(MovieScraperMetadataConfig.ENGLISH_TITLE) && (force || StringUtils.isNotBlank(metadata.getEnglishTitle()))
         && (overwriteExistingItems || StringUtils.isBlank(getEnglishTitle()))) {
       // Capitalize first letter of original title if setting is set!
       if (settings.getCapitalWordsInTitles()) {
@@ -900,21 +915,21 @@ public class Movie extends MediaEntity implements IMediaInformation {
       }
     }
 
-    if (config.contains(MovieScraperMetadataConfig.TAGLINE) && StringUtils.isNotBlank(metadata.getTagline())
+    if (config.contains(MovieScraperMetadataConfig.TAGLINE) && (force || StringUtils.isNotBlank(metadata.getTagline()))
         && (overwriteExistingItems || StringUtils.isBlank(getTagline()))) {
       setTagline(metadata.getTagline());
     }
 
-    if (config.contains(MovieScraperMetadataConfig.PLOT) && StringUtils.isNotBlank(metadata.getPlot())
+    if (config.contains(MovieScraperMetadataConfig.PLOT) && (force || StringUtils.isNotBlank(metadata.getPlot()))
         && (overwriteExistingItems || StringUtils.isBlank(getPlot()))) {
       setPlot(metadata.getPlot());
     }
 
-    if (config.contains(MovieScraperMetadataConfig.YEAR) && metadata.getYear() > 0 && (overwriteExistingItems || getYear() <= 0)) {
+    if (config.contains(MovieScraperMetadataConfig.YEAR) && (force || metadata.getYear() > 0) && (overwriteExistingItems || getYear() <= 0)) {
       setYear(metadata.getYear());
     }
 
-    if (config.contains(MovieScraperMetadataConfig.RELEASE_DATE) && metadata.getReleaseDate() != null
+    if (config.contains(MovieScraperMetadataConfig.RELEASE_DATE) && (force || metadata.getReleaseDate() != null)
         && (overwriteExistingItems || getReleaseDate() == null)) {
       setReleaseDate(metadata.getReleaseDate());
     }
@@ -922,7 +937,7 @@ public class Movie extends MediaEntity implements IMediaInformation {
     if (config.contains(MovieScraperMetadataConfig.RATING)) {
       Map<String, MediaRating> newRatings = new HashMap<>();
 
-      if (matchFound || !overwriteExistingItems) {
+      if (!force && (matchFound || !overwriteExistingItems)) {
         // only update new ratings, but let the old ones survive
         newRatings.putAll(getRatings());
       }
@@ -939,30 +954,33 @@ public class Movie extends MediaEntity implements IMediaInformation {
       setRatings(newRatings);
     }
 
-    if (config.contains(MovieScraperMetadataConfig.TOP250) && metadata.getTop250() > 0
+    if (config.contains(MovieScraperMetadataConfig.TOP250) && (force || metadata.getTop250() > 0)
         && (overwriteExistingItems || getTop250() <= 0 || getTop250() > 250)) {
       setTop250(metadata.getTop250());
     }
 
-    if (config.contains(MovieScraperMetadataConfig.RUNTIME) && metadata.getRuntime() > 0 && (overwriteExistingItems || getRuntime() <= 0)) {
+    if (config.contains(MovieScraperMetadataConfig.RUNTIME) && (force || metadata.getRuntime() > 0)
+        && (overwriteExistingItems || getRuntime() <= 0)) {
       setRuntime(metadata.getRuntime());
     }
 
-    if (config.contains(MovieScraperMetadataConfig.SPOKEN_LANGUAGES) && !metadata.getSpokenLanguages().isEmpty()
+    if (config.contains(MovieScraperMetadataConfig.SPOKEN_LANGUAGES) && (force || !metadata.getSpokenLanguages().isEmpty())
         && (overwriteExistingItems || StringUtils.isBlank(getSpokenLanguages()))) {
       setSpokenLanguages(StringUtils.join(metadata.getSpokenLanguages(), ", "));
     }
 
     // country
-    if (config.contains(MovieScraperMetadataConfig.COUNTRY) && !metadata.getCountries().isEmpty()
+    if (config.contains(MovieScraperMetadataConfig.COUNTRY) && (force || !metadata.getCountries().isEmpty())
         && (overwriteExistingItems || StringUtils.isBlank(getCountry()))) {
       setCountry(StringUtils.join(metadata.getCountries(), ", "));
     }
 
     // certifications
-    if (config.contains(MovieScraperMetadataConfig.CERTIFICATION)
-        && (overwriteExistingItems || getCertification() == null || getCertification() == MediaCertification.UNKNOWN)) {
-      if (!metadata.getCertifications().isEmpty()) {
+    if (config.contains(MovieScraperMetadataConfig.CERTIFICATION) && (overwriteExistingItems || getCertification() == MediaCertification.UNKNOWN)) {
+      if (force && metadata.getCertifications().isEmpty()) {
+        setCertification(MediaCertification.UNKNOWN);
+      }
+      else if (!metadata.getCertifications().isEmpty()) {
         if (metadata.getCertifications().size() > 1) {
           // US has 2 rating systems - MPAA, Parental TV guide - see tt0092644
           // try to find MPAA first...
@@ -987,7 +1005,7 @@ public class Movie extends MediaEntity implements IMediaInformation {
     }
 
     // studio
-    if (config.contains(MovieScraperMetadataConfig.PRODUCTION_COMPANY) && !metadata.getProductionCompanies().isEmpty()
+    if (config.contains(MovieScraperMetadataConfig.PRODUCTION_COMPANY) && (force || !metadata.getProductionCompanies().isEmpty())
         && (overwriteExistingItems || StringUtils.isBlank(getProductionCompany()))) {
       setProductionCompany(StringUtils.join(metadata.getProductionCompanies(), ", "));
     }
@@ -1546,6 +1564,9 @@ public class Movie extends MediaEntity implements IMediaInformation {
    *          the new certifications
    */
   public void setCertification(MediaCertification newValue) {
+    if (newValue == null) {
+      newValue = MediaCertification.UNKNOWN;
+    }
     this.certification = newValue;
     firePropertyChange(CERTIFICATION, null, newValue);
   }
@@ -2389,7 +2410,7 @@ public class Movie extends MediaEntity implements IMediaInformation {
       // not always true - having a duplicated video with other extension - check explicitly
       boolean stacked = false;
       for (MediaFile mf : getMediaFiles(MediaFileType.VIDEO, MediaFileType.AUDIO, MediaFileType.SUBTITLE, MediaFileType.MEDIAINFO,
-          MediaFileType.VSMETA, MediaFileType.DOUBLE_EXT)) {
+          MediaFileType.VSMETA, MediaFileType.SKIPTRO, MediaFileType.SCENEPASS, MediaFileType.DOUBLE_EXT)) {
         mf.detectStackingInformation();
         if (mf.getStacking() > 0) {
           stacked = true;
@@ -2401,7 +2422,7 @@ public class Movie extends MediaEntity implements IMediaInformation {
       // only ONE video? remove any stacking markers from MFs
       this.setStacked(false);
       for (MediaFile mf : getMediaFiles(MediaFileType.VIDEO, MediaFileType.AUDIO, MediaFileType.SUBTITLE, MediaFileType.MEDIAINFO,
-          MediaFileType.VSMETA, MediaFileType.DOUBLE_EXT)) {
+          MediaFileType.VSMETA, MediaFileType.SKIPTRO, MediaFileType.SCENEPASS, MediaFileType.DOUBLE_EXT)) {
         mf.removeStackingInformation();
       }
     }

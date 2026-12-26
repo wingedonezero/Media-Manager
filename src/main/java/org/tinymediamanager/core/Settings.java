@@ -81,6 +81,7 @@ public final class Settings extends AbstractSettings {
   private final List<String>                               customAspectRatios           = ObservableCollections.observableList(new ArrayList<>());
 
   private String                                           version                      = "";
+  private int                                              settingsVersion              = 0;
 
   private String                                           proxyHost;
   private String                                           proxyPort;
@@ -88,7 +89,11 @@ public final class Settings extends AbstractSettings {
   private String                                           proxyPassword;
   private int                                              maximumDownloadThreads       = 2;
 
+  // external services
   private DateField                                        traktDateField               = DateField.DATE_ADDED;
+
+  private boolean                                          traktTvEnabled               = false;
+  private boolean                                          simklComEnabled              = false;
 
   private String                                           kodiHost                     = "";
   private int                                              kodiHttpPort                 = 8080;
@@ -116,6 +121,7 @@ public final class Settings extends AbstractSettings {
 
   private boolean                                          imageChooserUseEntityFolder  = false;
   private boolean                                          storeWindowPreferences       = true;
+  private boolean                                          rememberLastSelectedModule   = false;
   private TmmDateFormat.DateFormatStyle                    dateFormatStyle              = TmmDateFormat.DateFormatStyle.NATIVE;
   private TmmDateFormat.TimeFormatStyle                    timeFormatStyle              = TmmDateFormat.TimeFormatStyle.NATIVE;
   private DateField                                        dateField                    = DateField.DATE_ADDED;
@@ -349,6 +355,19 @@ public final class Settings extends AbstractSettings {
    */
   public void setVersion(String version) {
     this.version = version;
+  }
+
+  /**
+   * Get the current settings version (incremented on every upgrade of the settings file)
+   * 
+   * @return the current settings version
+   */
+  public int getSettingsVersion() {
+    return settingsVersion;
+  }
+
+  public void setSettingsVersion(int settingsVersion) {
+    this.settingsVersion = settingsVersion;
   }
 
   /**
@@ -919,6 +938,26 @@ public final class Settings extends AbstractSettings {
     firePropertyChange("traktDateField", oldValue, newValue);
   }
 
+  public boolean isTraktTvEnabled() {
+    return traktTvEnabled;
+  }
+
+  public void setTraktTvEnabled(boolean newValue) {
+    boolean oldValue = this.traktTvEnabled;
+    this.traktTvEnabled = newValue;
+    firePropertyChange("traktTvEnabled", oldValue, newValue);
+  }
+
+  public boolean isSimklComEnabled() {
+    return simklComEnabled;
+  }
+
+  public void setSimklComEnabled(boolean newValue) {
+    boolean oldValue = this.simklComEnabled;
+    this.simklComEnabled = newValue;
+    firePropertyChange("simklComEnabled", oldValue, newValue);
+  }
+
   public String getKodiHost() {
     return kodiHost;
   }
@@ -1118,6 +1157,16 @@ public final class Settings extends AbstractSettings {
 
   public boolean isStoreWindowPreferences() {
     return storeWindowPreferences;
+  }
+
+  public void setRememberLastSelectedModule(boolean newValue) {
+    boolean oldValue = rememberLastSelectedModule;
+    rememberLastSelectedModule = newValue;
+    firePropertyChange("rememberLastSelectedModule", oldValue, newValue);
+  }
+
+  public boolean isRememberLastSelectedModule() {
+    return rememberLastSelectedModule;
   }
 
   public boolean isImageChooserUseEntityFolder() {

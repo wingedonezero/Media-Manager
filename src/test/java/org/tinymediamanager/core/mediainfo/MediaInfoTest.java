@@ -53,70 +53,96 @@ public class MediaInfoTest extends BasicTest {
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("AAC");
     assertThat(mf.getAudioChannels()).isEqualTo("6ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("5.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("5.1");
 
     mf = new MediaFile(samplesFolder.resolve("AAC-HE_LC_8ch.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("AAC");
     assertThat(mf.getAudioChannels()).isEqualTo("8ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("7.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("7.1");
 
     mf = new MediaFile(samplesFolder.resolve("DTS-X.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("DTS-X");
-    assertThat(mf.getAudioChannels()).isEqualTo("8ch");
+    assertThat(mf.getAudioChannels()).isEqualTo("12ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("7.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("7.1.4");
     assertThat(mf.getAudioLanguage()).isEqualTo("eng");
 
     mf = new MediaFile(samplesFolder.resolve("DTS-ES_Discrete.ts"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("DTS-ES");
     assertThat(mf.getAudioChannels()).isEqualTo("7ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("6.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("6.1");
 
     mf = new MediaFile(samplesFolder.resolve("DTSHD-HRA.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("DTSHD-HRA");
     assertThat(mf.getAudioChannels()).isEqualTo("8ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("7.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("7.1");
     assertThat(mf.getAudioLanguage()).isEqualTo("eng");
 
     mf = new MediaFile(samplesFolder.resolve("DTSHD-MA.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("DTSHD-MA");
     assertThat(mf.getAudioChannels()).isEqualTo("8ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("7.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("7.1");
     assertThat(mf.getAudioLanguage()).isEqualTo("eng");
 
     mf = new MediaFile(samplesFolder.resolve("DTS.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("DTS");
     assertThat(mf.getAudioChannels()).isEqualTo("6ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("5.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("5.1");
 
     mf = new MediaFile(samplesFolder.resolve("TrueHD.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("TrueHD");
     assertThat(mf.getAudioChannels()).isEqualTo("8ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("7.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("7.1");
     assertThat(mf.getAudioLanguage()).isEqualTo("eng");
 
     mf = new MediaFile(samplesFolder.resolve("TrueHD-Atmos.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("TrueHD/Atmos");
     assertThat(mf.getAudioChannels()).isEqualTo("8ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("7.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("7.1");
 
     mf = new MediaFile(samplesFolder.resolve("EAC3-Atmos.mkv"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("EAC3/Atmos");
     assertThat(mf.getAudioChannels()).isEqualTo("8ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("5.1"); // IS reporting 5.1 instead of 7.1
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("5.1");
 
     mf = new MediaFile(samplesFolder.resolve("AC-3.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("AC3");
     assertThat(mf.getAudioChannels()).isEqualTo("6ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("5.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("5.1");
 
     mf = new MediaFile(samplesFolder.resolve("PCM.mka"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("PCM");
     assertThat(mf.getAudioChannels()).isEqualTo("6ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("5.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("5.1");
 
     mf = new MediaFile(samplesFolder.resolve("E-AC3.ac3"));
     mf.gatherMediaInformation();
     assertThat(mf.getAudioCodec()).isEqualTo("EAC3");
     assertThat(mf.getAudioChannels()).isEqualTo("6ch");
+    assertThat(mf.getAudioChannelsDot()).isEqualTo("5.1");
+    assertThat(mf.getAudioChannelsLong()).isEqualTo("5.1");
 
     // audio file with -mediainfo.xml - will not be read anylonger!
     // mf = new MediaFile(samplesFolder.resolve("E-AC3-2.ac3"));
@@ -701,6 +727,23 @@ public class MediaInfoTest extends BasicTest {
   // }
 
   @Test
+  public void testChunkedVideoContainers() throws Exception {
+    copyResourceFolderToWorkFolder("samples");
+    Path samplesFolder = getWorkFolder().resolve("samples");
+
+    for (String filename : new String[] { "chunked-test.mp4", "chunked-test.mkv" }) {
+      MediaFile mf = new MediaFile(samplesFolder.resolve(filename));
+      MediaFileHelper.gatherMediaInformation(mf, false);
+
+      assertThat(mf.getVideoWidth()).as(filename).isEqualTo(160);
+      assertThat(mf.getVideoHeight()).as(filename).isEqualTo(120);
+      assertThat(mf.getDuration()).as(filename).isGreaterThan(0);
+      assertThat(mf.getVideoCodec()).as(filename).isNotEmpty();
+      assertThat(mf.getAudioCodec()).as(filename).isNotEmpty();
+    }
+  }
+
+  @Test
   public void testHdrDetection() throws Exception {
     copyResourceFolderToWorkFolder("mediainfo");
     Path mediainfoFolder = getWorkFolder().resolve("mediainfo");
@@ -828,5 +871,29 @@ public class MediaInfoTest extends BasicTest {
     assertThat(sub1.isDefaultStream()).isTrue();
     assertThat(sub1.isForced()).isTrue();
     assertThat(sub1.isSdh()).isFalse();
+  }
+
+  @Test
+  public void testSdhTitleInference() throws Exception {
+    copyResourceFolderToWorkFolder("mediainfo");
+    Path mediainfoFolder = getWorkFolder().resolve("mediainfo");
+
+    // subtitle tracks without any service kind - the hearing impaired flag must be inferred from the title
+    MediaFile mf = new MediaFile(mediainfoFolder.resolve("sdh-inference.mkv"));
+    MediaFileHelper.gatherMediaInformation(mf, false);
+
+    assertThat(mf.getSubtitles().size()).isEqualTo(3);
+
+    MediaFileSubtitle sub1 = mf.getSubtitles().get(0);
+    assertThat(sub1.getTitle()).isEqualTo("English CC");
+    assertThat(sub1.isSdh()).isTrue();
+
+    MediaFileSubtitle sub2 = mf.getSubtitles().get(1);
+    assertThat(sub2.getTitle()).isEqualTo("Hearing Impaired");
+    assertThat(sub2.isSdh()).isTrue();
+
+    MediaFileSubtitle sub3 = mf.getSubtitles().get(2);
+    assertThat(sub3.getTitle()).isEqualTo("Commentary track");
+    assertThat(sub3.isSdh()).isFalse();
   }
 }

@@ -15,38 +15,22 @@
  */
 package org.tinymediamanager.core.tvshow;
 
-import static org.tinymediamanager.core.MediaFileType.SEASON_BANNER;
-import static org.tinymediamanager.core.MediaFileType.SEASON_FANART;
-import static org.tinymediamanager.core.MediaFileType.SEASON_POSTER;
-import static org.tinymediamanager.core.MediaFileType.SEASON_THUMB;
-
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-
+import com.floreysoft.jmte.Engine;
+import com.floreysoft.jmte.NamedRenderer;
+import com.floreysoft.jmte.RenderFormatInfo;
+import com.floreysoft.jmte.extended.ChainedNamedRenderer;
+import com.floreysoft.jmte.message.DefaultErrorHandler;
+import com.floreysoft.jmte.message.ErrorMessage;
+import com.floreysoft.jmte.message.ParseException;
+import com.floreysoft.jmte.message.ResourceBundleMessage;
+import com.floreysoft.jmte.token.Token;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.SystemUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.tinymediamanager.core.DataSourceUtils;
 import org.tinymediamanager.core.IFileNaming;
 import org.tinymediamanager.core.ImageCache;
 import org.tinymediamanager.core.LanguageStyle;
@@ -69,6 +53,7 @@ import org.tinymediamanager.core.jmte.NamedDateRenderer;
 import org.tinymediamanager.core.jmte.NamedFilesizeRenderer;
 import org.tinymediamanager.core.jmte.NamedFramerateRenderer;
 import org.tinymediamanager.core.jmte.NamedLowerCaseRenderer;
+import org.tinymediamanager.core.jmte.NamedNfdRenderer;
 import org.tinymediamanager.core.jmte.NamedNumberRenderer;
 import org.tinymediamanager.core.jmte.NamedReplacementRenderer;
 import org.tinymediamanager.core.jmte.NamedSplitRenderer;
@@ -93,15 +78,32 @@ import org.tinymediamanager.core.tvshow.filenaming.TvShowSeasonThumbNaming;
 import org.tinymediamanager.scraper.util.ListUtils;
 import org.tinymediamanager.scraper.util.StrgUtils;
 
-import com.floreysoft.jmte.Engine;
-import com.floreysoft.jmte.NamedRenderer;
-import com.floreysoft.jmte.RenderFormatInfo;
-import com.floreysoft.jmte.extended.ChainedNamedRenderer;
-import com.floreysoft.jmte.message.DefaultErrorHandler;
-import com.floreysoft.jmte.message.ErrorMessage;
-import com.floreysoft.jmte.message.ParseException;
-import com.floreysoft.jmte.message.ResourceBundleMessage;
-import com.floreysoft.jmte.token.Token;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import static org.tinymediamanager.core.MediaFileType.SEASON_BANNER;
+import static org.tinymediamanager.core.MediaFileType.SEASON_FANART;
+import static org.tinymediamanager.core.MediaFileType.SEASON_POSTER;
+import static org.tinymediamanager.core.MediaFileType.SEASON_THUMB;
+import static org.tinymediamanager.core.Utils.deleteEmptyFolders;
 
 /**
  * The TvShowRenamer Works on per MediaFile basis
@@ -266,7 +268,24 @@ public class TvShowRenamer {
     // cleanup
     cleanupUnwantedFiles(tvShow, renamerProfile);
 
+    updateDataSource(tvShow);
     tvShow.saveToDb();
+  }
+
+  /**
+   * Keeps the data source field of a TV show in sync with its (possibly new) location. When a rename moves a TV show into a nested data source, the
+   * show now belongs to that data source.
+   *
+   * @param tvShow
+   *          the TV show to update
+   */
+  private static void updateDataSource(TvShow tvShow) {
+    String dataSource = DataSourceUtils.getDataSourceForPath(TvShowModuleManager.getInstance().getSettings().getTvShowDataSource(),
+        tvShow.getPathNIO());
+    if (dataSource != null && !dataSource.equals(tvShow.getDataSource())) {
+      LOGGER.info("TV show '{}' is now located in data source '{}' - updating the data source", tvShow.getTitle(), dataSource);
+      tvShow.setDataSource(dataSource);
+    }
   }
 
   /**
@@ -305,10 +324,8 @@ public class TvShowRenamer {
       // move directory if needed
       if (!srcDir.toAbsolutePath().toString().equals(destDir.toAbsolutePath().toString())) {
         try {
-          // create parent if needed
-          if (!Files.exists(destDir.getParent())) {
-            Files.createDirectory(destDir.getParent());
-          }
+          // create parent if needed (single op; avoids an extra network round trip via an exists() check)
+          Utils.createDirectoryIfAbsent(destDir.getParent());
           boolean ok = Utils.moveDirectorySafe(srcDir, destDir);
           if (ok) {
             show.updateMediaFilePath(srcDir, destDir); // TvShow MFs
@@ -330,7 +347,7 @@ public class TvShowRenamer {
             // ######################################################################
             if (Settings.getInstance().isImageCache()) {
               for (MediaFile gfx : show.getMediaFiles()) {
-                ImageCache.cacheImageSilently(gfx, false);
+                ImageCache.cacheImageAsync(gfx);
               }
             }
           }
@@ -436,31 +453,21 @@ public class TvShowRenamer {
     // ## CLEANUP - delete all files marked for cleanup, which are not "needed"
     // ######################################################################
     LOGGER.debug("Cleanup...");
+    Set<Path> affectedFolders = new LinkedHashSet<>();
     for (int i = cleanup.size() - 1; i >= 0; i--) {
       // cleanup files which are not needed
       if (!needed.contains(cleanup.get(i))) {
         MediaFile cl = cleanup.get(i);
-        if (Files.exists(cl.getFileAsPath())) { // unneeded, but for not displaying wrong deletes in logger...
-          LOGGER.debug("Deleting {}", cl.getFileAsPath());
-          Utils.deleteFileWithBackup(cl.getFileAsPath(), tvShow.getDataSource());
-          // also cleanup the cache for deleted mfs
-          if (cl.isGraphic()) {
-            ImageCache.invalidateCachedImage(cl);
-          }
+        LOGGER.debug("Deleting {}", cl.getFileAsPath());
+        Utils.deleteFileWithBackup(cl.getFileAsPath(), tvShow.getDataSource());
+        // also cleanup the cache for deleted mfs
+        if (cl.isGraphic()) {
+          ImageCache.invalidateCachedImage(cl);
         }
-
-        try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(cl.getFileAsPath().getParent())) {
-          if (!directoryStream.iterator().hasNext()) {
-            // no iterator = empty
-            LOGGER.debug("Deleting empty Directory {}", cl.getFileAsPath().getParent());
-            Files.delete(cl.getFileAsPath().getParent()); // do not use recursive her
-          }
-        }
-        catch (IOException e) {
-          LOGGER.error("Error in cleanup of '{}' - '{}'", cl.getFileAsPath(), e.getMessage());
-        }
+        affectedFolders.add(cl.getFileAsPath().getParent());
       }
     }
+    deleteEmptyFolders(affectedFolders);
 
     // delete empty subfolders
     try {
@@ -477,7 +484,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -832,6 +839,7 @@ public class TvShowRenamer {
     // ######################################################################
     LOGGER.debug("Cleanup...");
     List<Path> existingFiles = Utils.listFilesRecursive(tvShow.getPathNIO());
+    Set<Path> affectedFolders = new LinkedHashSet<>();
     for (int i = cleanup.size() - 1; i >= 0; i--) {
       // cleanup files which are not needed
       if (!needed.contains(cleanup.get(i))) {
@@ -850,19 +858,10 @@ public class TvShowRenamer {
             ImageCache.invalidateCachedImage(cl);
           }
         }
-
-        try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(cl.getFileAsPath().getParent())) {
-          if (!directoryStream.iterator().hasNext()) {
-            // no iterator = empty
-            LOGGER.debug("Deleting empty Directory {}", cl.getFileAsPath().getParent());
-            Files.delete(cl.getFileAsPath().getParent()); // do not use recursive her
-          }
-        }
-        catch (IOException e) {
-          LOGGER.error("Error in cleanup of '{}' - '{}'", cl.getFileAsPath(), e.getMessage());
-        }
+        affectedFolders.add(cl.getFileAsPath().getParent());
       }
     }
+    deleteEmptyFolders(affectedFolders);
 
     // delete empty subfolders
     try {
@@ -894,7 +893,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : tvShow.getMediaFiles()) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -964,12 +963,11 @@ public class TvShowRenamer {
       String seasonFoldername = getSeasonFoldername(episode.getTvShow(), episode, profile);
       if (StringUtils.isNotBlank(seasonFoldername)) {
         Path seasonFolder = episode.getTvShow().getPathNIO().resolve(seasonFoldername);
-        if (!Files.exists(seasonFolder)) {
-          try {
-            Files.createDirectory(seasonFolder);
-          }
-          catch (IOException ignored) {
-          }
+        try {
+          // single op; avoids an extra network round trip via an exists() check
+          Utils.createDirectoryIfAbsent(seasonFolder);
+        }
+        catch (IOException ignored) {
         }
       }
     }
@@ -1159,27 +1157,17 @@ public class TvShowRenamer {
     // ## CLEANUP - delete all files marked for cleanup, which are not "needed"
     // ######################################################################
     LOGGER.debug("Cleanup...");
+    Set<Path> affectedFolders = new LinkedHashSet<>();
     for (int i = cleanup.size() - 1; i >= 0; i--) {
       // cleanup files which are not needed
       if (!needed.contains(cleanup.get(i))) {
         MediaFile cl = cleanup.get(i);
-        if (Files.exists(cl.getFileAsPath())) { // unneeded, but for not displaying wrong deletes in logger...
-          LOGGER.debug("Deleting {}", cl.getFileAsPath());
-          Utils.deleteFileWithBackup(cl.getFileAsPath(), episode.getTvShow().getDataSource());
-        }
-
-        try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(cl.getFileAsPath().getParent())) {
-          if (!directoryStream.iterator().hasNext()) {
-            // no iterator = empty
-            LOGGER.debug("Deleting empty Directory {}", cl.getFileAsPath().getParent());
-            Files.delete(cl.getFileAsPath().getParent()); // do not use recursive her
-          }
-        }
-        catch (IOException e) {
-          LOGGER.error("Error in cleanup of '{}' - '{}'", cl.getFileAsPath(), e.getMessage());
-        }
+        LOGGER.debug("Deleting {}", cl.getFileAsPath());
+        Utils.deleteFileWithBackup(cl.getFileAsPath(), episode.getTvShow().getDataSource());
+        affectedFolders.add(cl.getFileAsPath().getParent());
       }
     }
+    deleteEmptyFolders(affectedFolders);
 
     // check if there has been _any_ change (or if that EP has already been renamed before that)
     boolean changeDetected = false;
@@ -1208,7 +1196,7 @@ public class TvShowRenamer {
         // ######################################################################
         if (Settings.getInstance().isImageCache()) {
           for (MediaFile gfx : e.getMediaFiles()) {
-            ImageCache.cacheImageSilently(gfx, false);
+            ImageCache.cacheImageAsync(gfx);
           }
         }
       }
@@ -1269,12 +1257,11 @@ public class TvShowRenamer {
       String seasonFoldername = getSeasonFoldername(episode.getTvShow(), episode, profile);
       if (StringUtils.isNotBlank(seasonFoldername)) {
         seasonFolder = episode.getTvShow().getPathNIO().resolve(seasonFoldername);
-        if (!Files.exists(seasonFolder)) {
-          try {
-            Files.createDirectory(seasonFolder);
-          }
-          catch (IOException ignored) {
-          }
+        try {
+          // single op; avoids an extra network round trip via an exists() check
+          Utils.createDirectoryIfAbsent(seasonFolder);
+        }
+        catch (IOException ignored) {
         }
       }
       else {
@@ -1297,10 +1284,8 @@ public class TvShowRenamer {
       if (!epFolder.toAbsolutePath().toString().equals(newEpFolder.toAbsolutePath().toString())) {
         boolean ok = false;
         try {
-          // create parent if needed
-          if (!Files.exists(newEpFolder.getParent())) {
-            Files.createDirectory(newEpFolder.getParent());
-          }
+          // create parent if needed (single op; avoids an extra network round trip via an exists() check)
+          Utils.createDirectoryIfAbsent(newEpFolder.getParent());
           ok = Utils.moveDirectorySafe(epFolder, newEpFolder);
         }
         catch (Exception e) {
@@ -1346,6 +1331,7 @@ public class TvShowRenamer {
       undoRenameSeason(season);
     }
 
+    updateDataSource(tvShow);
     tvShow.saveToDb();
   }
 
@@ -1357,10 +1343,8 @@ public class TvShowRenamer {
       // move directory if needed
       if (!srcDir.toAbsolutePath().toString().equals(destDir.toAbsolutePath().toString())) {
         try {
-          // create parent if needed
-          if (!Files.exists(destDir.getParent())) {
-            Files.createDirectory(destDir.getParent());
-          }
+          // create parent if needed (single op; avoids an extra network round trip via an exists() check)
+          Utils.createDirectoryIfAbsent(destDir.getParent());
           boolean ok = Utils.moveDirectorySafe(srcDir, destDir);
           if (ok) {
             tvShow.updateMediaFilePath(srcDir, destDir); // TvShow MFs
@@ -1380,7 +1364,7 @@ public class TvShowRenamer {
             // ######################################################################
             if (Settings.getInstance().isImageCache()) {
               for (MediaFile gfx : tvShow.getMediaFiles()) {
-                ImageCache.cacheImageSilently(gfx, false);
+                ImageCache.cacheImageAsync(gfx);
               }
             }
           }
@@ -1427,7 +1411,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -1475,7 +1459,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -1573,7 +1557,7 @@ public class TvShowRenamer {
     // ######################################################################
     if (Settings.getInstance().isImageCache()) {
       for (MediaFile gfx : needed) {
-        ImageCache.cacheImageSilently(gfx, false);
+        ImageCache.cacheImageAsync(gfx);
       }
     }
 
@@ -1615,10 +1599,8 @@ public class TvShowRenamer {
     try {
       boolean ok = false;
       try {
-        // create parent if needed
-        if (!Files.exists(oldEpFolder.getParent())) {
-          Files.createDirectory(oldEpFolder.getParent());
-        }
+        // create parent if needed (single op; avoids an extra network round trip via an exists() check)
+        Utils.createDirectoryIfAbsent(oldEpFolder.getParent());
         ok = Utils.moveDirectorySafe(newEpFolder, oldEpFolder);
       }
       catch (Exception e) {
@@ -1918,6 +1900,34 @@ public class TvShowRenamer {
         newFilename += "." + videoExt + ".vsmeta";
         vsmeta.setFile(seasonFolder.resolve(newFilename));
         newFiles.add(vsmeta);
+        break;
+
+      ////////////////////////////////////////////////////////////////////////
+      // SKIPTRO
+      ////////////////////////////////////////////////////////////////////////
+
+      case SKIPTRO:
+        MediaFile skiptro = new MediaFile(mf);
+        newFilename += getStackingString(mf, profile);
+        skiptro.setFile(seasonFolder.resolve(newFilename + ".skiptro.json"));
+        newFiles.add(skiptro);
+        break;
+
+      ////////////////////////////////////////////////////////////////////////
+      // SCENEPASS
+      ////////////////////////////////////////////////////////////////////////
+
+      case SCENEPASS:
+        MediaFile scenePass = new MediaFile(mf);
+        String scenePassSuffix = MediaFileHelper.getScenePassSuffix(mf.getFilename());
+        if (StringUtils.isBlank(scenePassSuffix)) {
+          scenePass.setFile(seasonFolder.resolve(mf.getFilename()));
+        }
+        else {
+          newFilename += getStackingString(mf, profile);
+          scenePass.setFile(seasonFolder.resolve(newFilename + scenePassSuffix));
+        }
+        newFiles.add(scenePass);
         break;
 
       ////////////////////////////////////////////////////////////////////////
@@ -2281,6 +2291,7 @@ public class TvShowRenamer {
     engine.registerNamedRenderer(new NamedFilesizeRenderer());
     engine.registerNamedRenderer(new NamedFramerateRenderer());
     engine.registerNamedRenderer(new NamedLowerCaseRenderer());
+    engine.registerNamedRenderer(new NamedNfdRenderer());
     engine.registerNamedRenderer(new NamedNumberRenderer());
     engine.registerNamedRenderer(new NamedReplacementRenderer());
     engine.registerNamedRenderer(new NamedSplitRenderer());
@@ -2915,10 +2926,8 @@ public class TvShowRenamer {
    */
   private static boolean moveFile(Path oldFilename, Path newFilename) {
     try {
-      // create parent if needed
-      if (!Files.exists(newFilename.getParent())) {
-        Files.createDirectory(newFilename.getParent());
-      }
+      // create parent if needed (single op; avoids an extra network round trip via an exists() check)
+      Utils.createDirectoryIfAbsent(newFilename.getParent());
       boolean ok = Utils.moveFileSafe(oldFilename, newFilename);
       if (ok) {
         return true;
@@ -2954,10 +2963,8 @@ public class TvShowRenamer {
         return moveFile(oldFilename, newFilename);
       }
       try {
-        // create parent if needed
-        if (!Files.exists(newFilename.getParent())) {
-          Files.createDirectory(newFilename.getParent());
-        }
+        // create parent if needed (single op; avoids an extra network round trip via an exists() check)
+        Utils.createDirectoryIfAbsent(newFilename.getParent());
         Utils.copyFileSafe(oldFilename, newFilename, true);
         return true;
       }

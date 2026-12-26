@@ -23,6 +23,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.beans.PropertyDescriptor;
 import java.text.MessageFormat;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -32,7 +33,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -96,9 +96,7 @@ import org.tinymediamanager.ui.panels.MediaFileSubtitleEditorPanel;
 import org.tinymediamanager.ui.panels.ModalPopupPanel;
 import org.tinymediamanager.ui.panels.PersonEditorPanel;
 import org.tinymediamanager.ui.panels.RatingEditorPanel;
-
 import com.floreysoft.jmte.Engine;
-
 import ca.odell.glazedlists.BasicEventList;
 import ca.odell.glazedlists.EventList;
 import ca.odell.glazedlists.GlazedLists;
@@ -643,10 +641,19 @@ public class TvShowBulkEditorDialog extends TmmDialog {
         JButton btnSeason = new SquareIconButton(IconManager.APPLY_INV);
         panelContent.add(btnSeason, "cell 2 2");
         btnSeason.addActionListener(arg0 -> {
+          // commit a value which has been typed into the editor but not yet been confirmed (e.g. by pressing enter)
+          try {
+            spSeason.commitEdit();
+          }
+          catch (ParseException e) {
+            showWarningToast(TmmResourceBundle.getString("bulkedit.invalidnumber"));
+            return;
+          }
+
           episodesChanged = true;
           setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+          Integer season = (Integer) spSeason.getValue();
           for (TvShowEpisode episode : tvShowEpisodesToEdit) {
-            Integer season = (Integer) spSeason.getValue();
             MediaEpisodeGroup episodeGroup = episode.getTvShow().getEpisodeGroup();
 
             if (episodeGroup != null) {

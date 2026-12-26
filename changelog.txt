@@ -1,3 +1,114 @@
+Version 5.3.6
+=======================
++ [Movie] added a new action to rename a movie manually, which allows to rename the video file and all related files (NFO, artwork, subtitles, etc.) in one go
++ [TV show] added a setting to inject TV show artwork into the images shown in the image chooser when selecting season artwork #3403
++ [UI] added a dedicated icon for the Rotten Tomatoes Audience Score rating (Popcornmeter)
++ [API] added the argument forceBestMatch to the downloadSubtitle command
+---
+x [Core] only create backups once a day #3396
+x [Core] enhanced detection of 4K 4:3 video files #3392 - thx @sfncat
+x [Movies] enhanced the update datasource logic to cover more edge cases #3391
+x [Movies] fixed dropping movie set assignments when updating a movie from the NFO file #3406
+x [Movies] fixed writing Kodi v22 compatible edition tags #3341
+x [TV shows] fixed downloading episode thumbs when using the universal scraper #3400
+x [Movies, TV shows] fixed writing certifications on "force overwrite" #3414
+x [UI] improved sorting of media files
+x [UI] avoid showing draw errors for faulty SVG images #3402
+x [UI] trigger renaming with the "Default" renamer profile when using the "Rename" button in the movie/TV show editor
+  You can still use the "Rename with profile" menu when clicking on the text below the button or using the context menu (right click)
+x [UI] fixed updating the season number in the TV show bulk editor when changing the season of an episode #3405
+x [Performance] speed up renaming by re-creating image cache in a separate thread
+x [Mediainfo] parse media files in bounded chunks to avoid hangs on problematic files #3394
+x [Scraper] fixed scraping of the Rotten Tomatoes Audience Score from MDBList
+x [Scraper] fixed fetching data and artwork from IMDb
+x [Template] updated the templates: ModernMovies, ModernCollections and ModernTVShows - thx @Johnnydement
+x [Trakt.tv] moved the Trakt.tv sign-in to Trakt's new authentication service as required by Trakt from February 2027
+  If your existing connection stops working, please connect to Trakt.tv once again in the settings; if you use a firewall or proxy, please allow access to auth.trakt.tv
+
+
+Version 5.3.5
+=======================
++ [Core] added a housekeeping action to remove abandoned entries from the database
++ [Movies, TV Shows] it is now possible to add a data source inside another data source
++ [Movies, TV Shows] added support for Kodi skiptro sidecar files (*.skiptro.json) #3384 - thx @nice42q
++ [Movies, TV Shows] added support for Kodi ScenePass sidecar files (*.sp.json, *.sp.hash.json) #3385
++ [Movies, Movie Sets, TV Shows] added a new option to force overwriting metadata on scrape
++ [TV shows, Movie Sets] added an action to remove the missing episodes/movies from the selected TV shows/movie sets
++ [UI] added freely configurable columns to the movie/movie set/TV show table, which get their content from your own JMTE patterns
+  You can add, rename and arrange these columns in settings, then enable them in the table
++ [UI] added a value caching mechanism for the movie/movie set/TV show table to improve performance
++ [UI] the notification button shows a red dot as soon as there are new messages
++ [UI] added an option to remember the last used module and restore it on startup #3306
++ [API] added a system endpoint (/api/system) to query the current status and to shut tinyMediaManager down automatically after the last task has finished
++ [API] added scope parameters to select movies/TV shows/episodes by their external IDs (TMDB/IMDb for movies, TVDB/TMDB/IMDb for TV shows)
++ [API] added an action to set the watched state of movies and episodes
++ [Simkl] switched the Simkl.com sign-in to the new OAuth 2.0 device flow (AUTH V2) - your browser opens the Simkl.com approval page, you only have to click allow
+  Existing connections keep working, but Simkl retires the old sign-in around April 2027 - please connect to Simkl.com once again in the settings
++ [Template] added three new templates: ModernMovies, ModernCollections and ModernTVShows - thx @Johnnydement
++ [Template/Postprocessing] added a new "nfd" renderer to render values (e.g. file paths) in the Unicode NFD form needed for byte-accurate file systems on macOS
+---
+x [Core] do not abort image cache upgrade tasks on URL parse error #3373
+x [Movies, TV Shows] every data source which gets skipped during "update data sources" now shows up as a notification #3377
+x [Movies, TV Shows] enhanced duplicate filter
+x [Movie Sets] fixed an application freeze when deleting movie sets #3378
+x [Movie Sets] fixed exporting of movie sets with file separators in their name #3369
+x [TV Shows] fixed wrong media type detection of unsupported season poster namings
+x [TV Shows] improved S/E detection for Anime (thx @shadypayload)
+x [UI] fixed some drawing issues in partially empty tables
+x [UI] the low memory indicator now scales its warning threshold to the heap size to avoid false alarms on large installations
+x [NFO] fixed importing of multiline user notes from NFO files
+x [macOS] use NFD form of file-/foldernames for non APFS volumes when for libmediainfo/post-processing/export #3376
+x [Performance] only load actor images if the cast panel is visible
+x [Library] upgraded libmediainfo to 26.10 (https://mediaarea.net/MediaInfo/ChangeLog)
+x [Mediainfo] enhanced detection of channel layout for audio streams
+x [Mediainfo] enhanced detection DTS-HD HRA + DTS:X streams #3350
+x [Jellyfin] fixed duplication of collection numbers in NFO files #3379
+
+
+Version 5.3.4
+=======================
++ [Movies] added TVDB to the available scrapers in the universal scraper
++ [TV shows] added filtering by IDs (IMDb, TVDB and TMDB) #3367
++ [Movies, TV shows] added a filter for subtitle titles #3275
+---
+x [Movies] fixed checking for multi movie folders when renaming a movie into the folder of another one #3362
+x [Movies] enhanced choosing the "best possible" trailer when automatically downloading trailers for movies #3364
+x [Movie Sets] fixed exporting of movie sets with colons in their name #3369
+x [UI] improved updating of the progress bar after task completion
+x [UI] fixed loading of internal icons for installations containing special characters in the path #3363
+x [macOS] reverted the Unicode normalization to NFC for file/folder names, as it caused issues with NAS file systems #3365
+
+
+Version 5.3.3
+=======================
++ [TV shows] added more rating sources #3347
++ [UI] modernized confirmation dialogs and message toasts
++ [UI] re-added the "new" indicator used in tinyMediaManager v3.x
++ [macOS] re-added automatic updates
++ [Post-processing] added a new option "abort on failure" to stop the queue as soon as an action fails for one of the selected movies/TV shows/episodes
++ [Post-processing] added the tokens "index" and "itemCount" to provide more information about the current item in the queue
++ [Kodi] write Kodi v22-compatible edition tags into the NFO for movies and episodes #3341
+---
+x [Movie sets] unreleased movies are no longer scraped
+x [Movie sets] added a confirmation dialog before removing selected movie sets
+x [TV shows] added an action to refresh only the TV show NFO via Kodi RPC #3351
+x [TV shows] enhanced parsing of multi-episode file naming patterns #3345
+x [TV shows] improved renaming performance on Windows
+x [Core] fixed the JVM parameter tmm.mvstore.buffersize not being read
+x [UI] adding critical system folders as data sources is now blocked
+x [UI] unaired special episodes are now only listed as missing when "display missing specials" is enabled #3355
+x [UI] registered the Backspace key as a delete shortcut for keyboards without a dedicated Delete key (default on macOS)
+x [UI] fixed an issue where the post-process output for episodes was not shown or hidden correctly
+x [UI] fixed an issue where the quick search filter "title" for TV shows was not saved #3359
+x [UI] ratings and media information logos now wrap correctly in the information panel #3358
+x [API] added more endpoints (re-read NFO, calculate checksums, cleanup, post-process, etc.)
+x [API] added an OpenAPI-compatible API description to the HTTP API (/api/docs)
+x [Jellyfin] fixed the enddate not being written to the NFO for ended TV shows
+x [macOS] fixed some issues with Unicode characters (NFD vs. NFC encoded characters) in file/folder names
+x [External Services] added a dedicated setting to enable or disable Trakt.tv and Simkl.com support
+x [omdbapi] fixed an error when parsing years #3360
+
+
 Version 5.3.2
 =======================
 + [Simkl.com] added support for syncing watched status with Simkl.com

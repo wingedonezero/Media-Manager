@@ -119,9 +119,13 @@ public class TmmTaskManager implements TmmTaskListener {
       @Override
       protected void afterExecute(Runnable r, Throwable t) {
         super.afterExecute(r, t);
-        if (imageDownloadHandle != null) {
-          processTaskEvent(imageDownloadHandle);
-        }
+        // afterExecute() is still called while the worker holds its lock, so getActiveCount() would
+        // still count the just finished task as running -> notify listeners a bit later to deliver the real state
+        scheduler.schedule(() -> {
+          if (imageDownloadHandle != null) {
+            processTaskEvent(imageDownloadHandle);
+          }
+        }, 250, TimeUnit.MILLISECONDS);
       }
     };
     executor.allowCoreThreadTimeOut(true);
@@ -146,9 +150,13 @@ public class TmmTaskManager implements TmmTaskListener {
       @Override
       protected void afterExecute(Runnable r, Throwable t) {
         super.afterExecute(r, t);
-        if (imageCacheHandle != null) {
-          processTaskEvent(imageCacheHandle);
-        }
+        // afterExecute() is still called while the worker holds its lock, so getActiveCount() would
+        // still count the just finished task as running -> notify listeners a bit later to deliver the real state
+        scheduler.schedule(() -> {
+          if (imageCacheHandle != null) {
+            processTaskEvent(imageCacheHandle);
+          }
+        }, 250, TimeUnit.MILLISECONDS);
       }
     };
     executor.allowCoreThreadTimeOut(true);
@@ -397,6 +405,24 @@ public class TmmTaskManager implements TmmTaskListener {
    */
   public boolean isMainTaskRunning() {
     return mainTaskExecutor != null && (mainTaskExecutor.getActiveCount() > 0 || !mainTaskExecutor.getQueue().isEmpty());
+  }
+
+  /**
+   * Gets a snapshot of all tasks which are currently running.
+   *
+   * @return an immutable copy of the currently running {@link TmmTaskHandle}s
+   */
+  public Set<TmmTaskHandle> getRunningTasks() {
+    return Set.copyOf(runningTasks);
+  }
+
+  /**
+   * Gets the amount of main tasks which are queued up and not yet started.
+   *
+   * @return the size of the main task queue
+   */
+  public int getQueuedMainTaskCount() {
+    return mainTaskExecutor.getQueue().size();
   }
 
   /**

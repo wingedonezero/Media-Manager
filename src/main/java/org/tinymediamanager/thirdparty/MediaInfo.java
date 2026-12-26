@@ -16,7 +16,6 @@
 package org.tinymediamanager.thirdparty;
 
 import java.io.Closeable;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -26,6 +25,7 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.tinymediamanager.core.Utils;
 import org.tinymediamanager.core.mediainfo.MediaInfoException;
 import org.tinymediamanager.thirdparty.MediaInfoLibrary.SizeT;
 
@@ -85,8 +85,10 @@ public class MediaInfo implements Closeable {
     }
 
     if (file != null && isLoaded()) {
-      LOGGER.trace("MediaInfo open file: {}", file.toAbsolutePath().toString());
-      return MediaInfoLibrary.INSTANCE.Open(handle, new WString(file.toAbsolutePath().toString())).intValue() > 0;
+      // on macOS, paths on non-APFS volumes (e.g. SMB/NFS mounts) need the NFD form the OS exposes, otherwise the native open fails with ENOENT
+      String filePath = Utils.adaptForNativeAccess(file).toAbsolutePath().toString();
+      LOGGER.trace("MediaInfo open file: {}", filePath);
+      return MediaInfoLibrary.INSTANCE.Open(handle, new WString(filePath)).intValue() > 0;
     }
     else {
       return false;
@@ -604,26 +606,6 @@ public class MediaInfo implements Closeable {
     catch (Error e) {
       LOGGER.error("Failed to load mediainfo - '{}'", e.getMessage());
       return "";
-    }
-  }
-
-  /**
-   * Helper for easy usage.
-   * 
-   * @param file
-   *          the file
-   * @return the map
-   * @throws IOException
-   *           Signals that an I/O exception has occurred.
-   */
-  public static Map<StreamKind, List<Map<String, String>>> snapshot(Path file) throws IOException {
-    try (MediaInfo mi = new MediaInfo()) {
-      if (mi.open(file)) {
-        return mi.snapshot();
-      }
-      else {
-        throw new IOException("Failed to open file: " + file);
-      }
     }
   }
 }

@@ -15,6 +15,69 @@
  */
 package org.tinymediamanager.ui.movies.dialogs;
 
+import ca.odell.glazedlists.BasicEventList;
+import ca.odell.glazedlists.EventList;
+import ca.odell.glazedlists.GlazedLists;
+import ca.odell.glazedlists.ObservableElementList;
+import ca.odell.glazedlists.swing.GlazedListsSwing;
+import com.floreysoft.jmte.Engine;
+import net.miginfocom.swing.MigLayout;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.text.StringEscapeUtils;
+import org.tinymediamanager.core.AbstractModelObject;
+import org.tinymediamanager.core.Message;
+import org.tinymediamanager.core.MessageManager;
+import org.tinymediamanager.core.TmmResourceBundle;
+import org.tinymediamanager.core.entities.MediaEntity;
+import org.tinymediamanager.core.entities.MediaFile;
+import org.tinymediamanager.core.entities.MediaFileAudioStream;
+import org.tinymediamanager.core.entities.MediaFileSubtitle;
+import org.tinymediamanager.core.entities.MediaGenres;
+import org.tinymediamanager.core.entities.MediaTrailer;
+import org.tinymediamanager.core.entities.Person;
+import org.tinymediamanager.core.jmte.JmteUtils;
+import org.tinymediamanager.core.movie.MovieModuleManager;
+import org.tinymediamanager.core.movie.MovieSettings;
+import org.tinymediamanager.core.movie.entities.Movie;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
+import org.tinymediamanager.scraper.util.ListUtils;
+import org.tinymediamanager.ui.IconManager;
+import org.tinymediamanager.ui.TablePopupListener;
+import org.tinymediamanager.ui.TmmFontHelper;
+import org.tinymediamanager.ui.TmmUIHelper;
+import org.tinymediamanager.ui.TmmUILayoutStore;
+import org.tinymediamanager.ui.components.NoBorderScrollPane;
+import org.tinymediamanager.ui.components.button.SquareIconButton;
+import org.tinymediamanager.ui.components.label.TmmLabel;
+import org.tinymediamanager.ui.components.tabbedpane.MainTabbedPane;
+import org.tinymediamanager.ui.components.table.TmmTable;
+import org.tinymediamanager.ui.components.table.TmmTableFormat;
+import org.tinymediamanager.ui.components.table.TmmTableModel;
+import org.tinymediamanager.ui.components.textfield.ReadOnlyTextArea;
+import org.tinymediamanager.ui.components.textfield.TmmRoundMultilineTextArea;
+import org.tinymediamanager.ui.dialogs.SettingsDialog;
+import org.tinymediamanager.ui.dialogs.TmmDialog;
+import org.tinymediamanager.ui.movies.MovieUIModule;
+import org.tinymediamanager.ui.renderer.MultilineTableCellRenderer;
+
+import javax.swing.AbstractAction;
+import javax.swing.ButtonGroup;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JRadioButton;
+import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
+import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -37,72 +100,6 @@ import java.util.Vector;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import javax.swing.AbstractAction;
-import javax.swing.ButtonGroup;
-import javax.swing.JButton;
-import javax.swing.JComboBox;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
-import javax.swing.JRadioButton;
-import javax.swing.JScrollPane;
-import javax.swing.JSeparator;
-import javax.swing.JSplitPane;
-import javax.swing.JTabbedPane;
-import javax.swing.JTextArea;
-import javax.swing.KeyStroke;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.text.StringEscapeUtils;
-import org.tinymediamanager.core.AbstractModelObject;
-import org.tinymediamanager.core.Message;
-import org.tinymediamanager.core.MessageManager;
-import org.tinymediamanager.core.TmmResourceBundle;
-import org.tinymediamanager.core.entities.MediaEntity;
-import org.tinymediamanager.core.entities.MediaFile;
-import org.tinymediamanager.core.entities.MediaFileAudioStream;
-import org.tinymediamanager.core.entities.MediaFileSubtitle;
-import org.tinymediamanager.core.entities.MediaGenres;
-import org.tinymediamanager.core.entities.MediaTrailer;
-import org.tinymediamanager.core.entities.Person;
-import org.tinymediamanager.core.jmte.JmteUtils;
-import org.tinymediamanager.core.movie.MovieModuleManager;
-import org.tinymediamanager.core.movie.MovieRenamer;
-import org.tinymediamanager.core.movie.MovieRenamerProfile;
-import org.tinymediamanager.core.movie.MovieSettings;
-import org.tinymediamanager.core.movie.entities.Movie;
-import org.tinymediamanager.scraper.util.ListUtils;
-import org.tinymediamanager.ui.IconManager;
-import org.tinymediamanager.ui.TablePopupListener;
-import org.tinymediamanager.ui.TmmFontHelper;
-import org.tinymediamanager.ui.TmmUIHelper;
-import org.tinymediamanager.ui.TmmUILayoutStore;
-import org.tinymediamanager.ui.components.NoBorderScrollPane;
-import org.tinymediamanager.ui.components.button.SquareIconButton;
-import org.tinymediamanager.ui.components.label.TmmLabel;
-import org.tinymediamanager.ui.components.tabbedpane.MainTabbedPane;
-import org.tinymediamanager.ui.components.table.TmmTable;
-import org.tinymediamanager.ui.components.table.TmmTableFormat;
-import org.tinymediamanager.ui.components.table.TmmTableModel;
-import org.tinymediamanager.ui.components.textfield.ReadOnlyTextArea;
-import org.tinymediamanager.ui.components.textfield.TmmRoundMultilineTextArea;
-import org.tinymediamanager.ui.dialogs.SettingsDialog;
-import org.tinymediamanager.ui.dialogs.TmmDialog;
-import org.tinymediamanager.ui.movies.MovieUIModule;
-import org.tinymediamanager.ui.renderer.MultilineTableCellRenderer;
-
-import com.floreysoft.jmte.Engine;
-
-import ca.odell.glazedlists.BasicEventList;
-import ca.odell.glazedlists.EventList;
-import ca.odell.glazedlists.GlazedLists;
-import ca.odell.glazedlists.ObservableElementList;
-import ca.odell.glazedlists.swing.GlazedListsSwing;
-import net.miginfocom.swing.MigLayout;
 
 /**
  * The class {@link MovieJmteExplorerDialog} is used to offer the user a JMTE playground
@@ -141,7 +138,26 @@ public class MovieJmteExplorerDialog extends TmmDialog {
   private MovieRenamerProfile              renamerProfile;
   private Engine                           engine;
 
+  /**
+   * Creates the JMTE explorer.
+   *
+   * @param owner
+   *          the owner of this dialog
+   */
   public MovieJmteExplorerDialog(Window owner) {
+    this(owner, false);
+  }
+
+  /**
+   * Creates the JMTE explorer.
+   *
+   * @param owner
+   *          the owner of this dialog
+   * @param withoutRenamerProfile
+   *          true when the worked out pattern is <b>not</b> meant for the renamer, e.g. for a custom table column. The import/export of the renamer
+   *          profiles is hidden in this case, as it would not help the user at all.
+   */
+  public MovieJmteExplorerDialog(Window owner, boolean withoutRenamerProfile) {
     super(owner, TmmResourceBundle.getString("jmteexplorer.title"), "moviejmteexplorer");
     setMinimumSize(new Dimension(900, 600));
 
@@ -150,7 +166,7 @@ public class MovieJmteExplorerDialog extends TmmDialog {
     this.engine = MovieRenamer.createEngine(renamerProfile);
     this.buttonGroup = new ButtonGroup();
 
-    if (owner instanceof SettingsDialog) {
+    if (owner instanceof SettingsDialog && !withoutRenamerProfile) {
       renamerMode = true;
     }
     else {
@@ -535,6 +551,7 @@ public class MovieJmteExplorerDialog extends TmmDialog {
     rendererExampleList.add(new RendererExample("--- string renderers ---"));
     rendererExampleList.add(new RendererExample("${movie.title;upper}"));
     rendererExampleList.add(new RendererExample("${movie.title;lower}"));
+    rendererExampleList.add(new RendererExample("${movie.title;nfd}"));
     rendererExampleList.add(new RendererExample("${movie.title;first}"));
     rendererExampleList.add(new RendererExample("${movie.genresAsString;split(0,2)}"));
     rendererExampleList.add(new RendererExample("${movie.title;replace(a,XX)}"));

@@ -15,19 +15,7 @@
  */
 package org.tinymediamanager.ui.movies;
 
-import java.awt.CardLayout;
-import java.util.ArrayList;
-
-import javax.swing.ImageIcon;
-import javax.swing.JMenu;
-import javax.swing.JMenuItem;
-import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
-import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
-
+import net.miginfocom.swing.MigLayout;
 import org.apache.commons.lang3.StringUtils;
 import org.tinymediamanager.Globals;
 import org.tinymediamanager.core.PostProcess;
@@ -37,7 +25,6 @@ import org.tinymediamanager.core.movie.MovieModuleManager;
 import org.tinymediamanager.core.movie.MoviePostProcessExecutor;
 import org.tinymediamanager.core.threading.NullTasksMenu;
 import org.tinymediamanager.core.threading.TmmTaskManager;
-import org.tinymediamanager.license.License;
 import org.tinymediamanager.thirdparty.KodiRPC;
 import org.tinymediamanager.thirdparty.simkl.Simkl;
 import org.tinymediamanager.thirdparty.trakttv.TraktTv;
@@ -46,7 +33,6 @@ import org.tinymediamanager.ui.IconManager;
 import org.tinymediamanager.ui.TmmLazyMenuAdapter;
 import org.tinymediamanager.ui.actions.ClearSimklSyncStateAction;
 import org.tinymediamanager.ui.components.MenuScroller;
-import org.tinymediamanager.ui.components.label.TmmMenuLabel;
 import org.tinymediamanager.ui.components.tabbedpane.MainTabbedPane;
 import org.tinymediamanager.ui.dialogs.PostProcessResultDialog;
 import org.tinymediamanager.ui.movies.actions.DebugDumpMovieAction;
@@ -71,6 +57,7 @@ import org.tinymediamanager.ui.movies.actions.MovieFetchImdbTop250;
 import org.tinymediamanager.ui.movies.actions.MovieFetchRatingsAction;
 import org.tinymediamanager.ui.movies.actions.MovieFindMissingAction;
 import org.tinymediamanager.ui.movies.actions.MovieLockAction;
+import org.tinymediamanager.ui.movies.actions.MovieManualRenameAction;
 import org.tinymediamanager.ui.movies.actions.MovieMediaInformationAction;
 import org.tinymediamanager.ui.movies.actions.MovieOpenFolderAction;
 import org.tinymediamanager.ui.movies.actions.MoviePlayAction;
@@ -117,7 +104,17 @@ import org.tinymediamanager.ui.movies.settings.MovieSettingsNode;
 import org.tinymediamanager.ui.settings.TmmSettingsNode;
 import org.tinymediamanager.ui.thirdparty.KodiRPCMenu;
 
-import net.miginfocom.swing.MigLayout;
+import javax.swing.ImageIcon;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import java.awt.CardLayout;
+import java.util.ArrayList;
 
 /**
  * The class MovieUIModule is the general access point to all movie related UI operations
@@ -196,22 +193,6 @@ public class MovieUIModule extends AbstractTmmUIModule {
 
   public MovieSelectionModel getSelectionModel() {
     return selectionModel;
-  }
-
-  @Override
-  public JPopupMenu getRenameButtonMenu() {
-    if (MovieModuleManager.getInstance().getSettings().getRenamerProfiles().size() <= 1) {
-      return null;
-    }
-
-    JPopupMenu menu = new JPopupMenu(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.setToolTipText(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.add(new TmmMenuLabel(TmmResourceBundle.getString("tmm.renamewithprofile")));
-    menu.addSeparator();
-    for (String profile : MovieModuleManager.getInstance().getSettings().getRenamerProfiles().keySet()) {
-      menu.add(new MovieRenameWithProfileAction(profile));
-    }
-    return menu;
   }
 
   private void createActions() {
@@ -324,6 +305,7 @@ public class MovieUIModule extends AbstractTmmUIModule {
     renamePopupMenu.setToolTipText(TmmResourceBundle.getString("Toolbar.rename"));
     renamePopupMenu.add(createAndRegisterAction(MovieRenameAction.class));
     renamePopupMenu.add(createAndRegisterAction(MovieRenamePreviewAction.class));
+    renamePopupMenu.add(createAndRegisterAction(MovieManualRenameAction.class));
     renamePopupMenu.addSeparator();
     JMenu renamerProfile = new JMenu(TmmResourceBundle.getString("tmm.renamewithprofile"));
     renamerProfile.setIcon(IconManager.MENU);
@@ -422,6 +404,7 @@ public class MovieUIModule extends AbstractTmmUIModule {
     renamePopupMenu.setIcon(IconManager.MENU);
     renamePopupMenu.add(createAndRegisterAction(MovieRenameAction.class));
     renamePopupMenu.add(createAndRegisterAction(MovieRenamePreviewAction.class));
+    renamePopupMenu.add(createAndRegisterAction(MovieManualRenameAction.class));
     renamePopupMenu.addSeparator();
     JMenu renamerProfile = new JMenu(TmmResourceBundle.getString("tmm.renamewithprofile"));
     renamerProfile.setIcon(IconManager.MENU);
@@ -498,7 +481,9 @@ public class MovieUIModule extends AbstractTmmUIModule {
     popupMenu.addPopupMenuListener(new PopupMenuListener() {
       @Override
       public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-        if (StringUtils.isNotBlank(Settings.getInstance().getKodiHost())) {
+        Settings settings = Settings.getInstance();
+
+        if (StringUtils.isNotBlank(settings.getKodiHost())) {
           kodiRPCMenu.setText(KodiRPC.getInstance().getVersion());
           kodiRPCMenu.setEnabled(true);
         }
@@ -507,14 +492,14 @@ public class MovieUIModule extends AbstractTmmUIModule {
           kodiRPCMenu.setEnabled(false);
         }
 
-        if (License.getInstance().isValidLicense() && StringUtils.isNotBlank(TraktTv.getInstance().getAccessToken())) {
+        if (settings.isTraktTvEnabled() && TraktTv.getInstance().isEnabled()) {
           traktMenu.setEnabled(true);
         }
         else {
           traktMenu.setEnabled(false);
         }
 
-        if (Simkl.getInstance().isFeatureEnabled() && StringUtils.isNotBlank(Simkl.getInstance().getAccessToken())) {
+        if (settings.isSimklComEnabled() && Simkl.getInstance().isEnabled()) {
           simklMenu.setEnabled(true);
         }
         else {

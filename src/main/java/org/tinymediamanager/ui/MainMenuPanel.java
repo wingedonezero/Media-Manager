@@ -54,6 +54,7 @@ import org.tinymediamanager.thirdparty.KodiRPC;
 import org.tinymediamanager.ui.actions.AboutAction;
 import org.tinymediamanager.ui.actions.BugReportAction;
 import org.tinymediamanager.ui.actions.CheckForUpdateAction;
+import org.tinymediamanager.ui.actions.CleanupAbandonedEntriesAction;
 import org.tinymediamanager.ui.actions.CleanupImageCacheAction;
 import org.tinymediamanager.ui.actions.ClearDatabaseAction;
 import org.tinymediamanager.ui.actions.ClearHttpCacheAction;
@@ -74,7 +75,6 @@ import org.tinymediamanager.ui.actions.ShowChangelogAction;
 import org.tinymediamanager.ui.actions.UnlockAction;
 import org.tinymediamanager.ui.components.toolbar.ToolbarButton;
 import org.tinymediamanager.ui.dialogs.ActivityLogDialog;
-import org.tinymediamanager.ui.dialogs.FullLogDialog;
 import org.tinymediamanager.ui.dialogs.MessageHistoryDialog;
 import org.tinymediamanager.ui.dialogs.SettingsDialog;
 import org.tinymediamanager.ui.dialogs.TagManagerDialog;
@@ -147,12 +147,34 @@ public class MainMenuPanel extends JPanel {
 
     buttons.add(btnModule);
 
-    // select movies per default on startup
     if (module instanceof MovieUIModule) {
-      btnModule.setSelected(true);
-
       // add the hint for this part
       HintManager.getInstance().addHint(TmmResourceBundle.getString("hintmanager.module"), btnModule, SwingConstants.RIGHT);
+    }
+  }
+
+  /**
+   * selects the module with the given id (used on startup). If the module could not be found, the movies module will be selected as fallback
+   *
+   * @param moduleId
+   *          the id of the module to select
+   */
+  public void selectModule(String moduleId) {
+    ModuleButton fallback = null;
+    for (Component comp : contentPanel.getComponents()) {
+      if (comp instanceof ModuleButton btn) {
+        ITmmUIModule module = (ITmmUIModule) btn.getClientProperty("tmm.module");
+        if (module.getModuleId().equals(moduleId)) {
+          btn.setSelected(true);
+          return;
+        }
+        if (module instanceof MovieUIModule) {
+          fallback = btn;
+        }
+      }
+    }
+    if (fallback != null) {
+      fallback.setSelected(true);
     }
   }
 
@@ -315,14 +337,6 @@ public class MainMenuPanel extends JPanel {
       });
       debugMenu.add(trace);
 
-      JMenuItem traceLogs = new JMenuItem("Show all logs from this session");
-      debugMenu.add(traceLogs);
-      traceLogs.addActionListener(arg0 -> {
-        JDialog logDialog = new FullLogDialog();
-        logDialog.setLocationRelativeTo(MainWindow.getInstance());
-        logDialog.setVisible(true);
-      });
-
       menu.add(debugMenu);
     }
 
@@ -339,6 +353,8 @@ public class MainMenuPanel extends JPanel {
     menu.addSeparator();
     // housekeeping
     JMenu menuHousekeeping = new JMenu(TmmResourceBundle.getString("tmm.housekeeping"));
+    menuHousekeeping.add(new CleanupAbandonedEntriesAction());
+    menuHousekeeping.addSeparator();
     menuHousekeeping.add(new CleanupImageCacheAction());
     menuHousekeeping.add(new ClearImageCacheAction());
     menuHousekeeping.add(new RebuildImageCacheAction());

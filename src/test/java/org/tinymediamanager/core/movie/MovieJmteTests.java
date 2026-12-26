@@ -16,18 +16,8 @@
 
 package org.tinymediamanager.core.movie;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.tinymediamanager.core.jmte.JmteUtils.morphTemplate;
-
-import java.io.File;
-import java.nio.file.Paths;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-
+import com.floreysoft.jmte.Engine;
+import com.floreysoft.jmte.extended.ChainedNamedRenderer;
 import org.assertj.core.api.Assertions;
 import org.junit.Test;
 import org.tinymediamanager.core.ExportTemplate;
@@ -63,11 +53,22 @@ import org.tinymediamanager.core.movie.entities.MovieSet;
 import org.tinymediamanager.core.movie.jmte.MovieNamedFirstCharacterRenderer;
 import org.tinymediamanager.core.movie.jmte.MovieNamedIndexOfMovieSetRenderer;
 import org.tinymediamanager.core.movie.jmte.MovieNamedIndexOfMovieSetWithDummyRenderer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.scraper.entities.MediaCertification;
 import org.tinymediamanager.scraper.util.StrgUtils;
 
-import com.floreysoft.jmte.Engine;
-import com.floreysoft.jmte.extended.ChainedNamedRenderer;
+import java.io.File;
+import java.nio.file.Paths;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.tinymediamanager.core.jmte.JmteUtils.morphTemplate;
 
 public class MovieJmteTests extends BasicMovieTest {
 

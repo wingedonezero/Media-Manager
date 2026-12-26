@@ -15,19 +15,7 @@
  */
 package org.tinymediamanager.ui.tvshows;
 
-import java.awt.CardLayout;
-import java.util.ArrayList;
-
-import javax.swing.ImageIcon;
-import javax.swing.JMenu;
-import javax.swing.JMenuItem;
-import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
-import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
-
+import net.miginfocom.swing.MigLayout;
 import org.apache.commons.lang3.StringUtils;
 import org.tinymediamanager.Globals;
 import org.tinymediamanager.core.PostProcess;
@@ -40,7 +28,6 @@ import org.tinymediamanager.core.tvshow.TvShowPostProcessExecutor;
 import org.tinymediamanager.core.tvshow.entities.TvShow;
 import org.tinymediamanager.core.tvshow.entities.TvShowEpisode;
 import org.tinymediamanager.core.tvshow.entities.TvShowSeason;
-import org.tinymediamanager.license.License;
 import org.tinymediamanager.thirdparty.KodiRPC;
 import org.tinymediamanager.thirdparty.simkl.Simkl;
 import org.tinymediamanager.thirdparty.trakttv.TraktTv;
@@ -49,7 +36,6 @@ import org.tinymediamanager.ui.IconManager;
 import org.tinymediamanager.ui.TmmLazyMenuAdapter;
 import org.tinymediamanager.ui.actions.ClearSimklSyncStateAction;
 import org.tinymediamanager.ui.components.MenuScroller;
-import org.tinymediamanager.ui.components.label.TmmMenuLabel;
 import org.tinymediamanager.ui.components.tabbedpane.MainTabbedPane;
 import org.tinymediamanager.ui.dialogs.PostProcessResultDialog;
 import org.tinymediamanager.ui.settings.TmmSettingsNode;
@@ -82,6 +68,7 @@ import org.tinymediamanager.ui.tvshows.actions.TvShowReadNfoAction;
 import org.tinymediamanager.ui.tvshows.actions.TvShowRebuildImageCacheAction;
 import org.tinymediamanager.ui.tvshows.actions.TvShowRebuildMediainfoXmlAction;
 import org.tinymediamanager.ui.tvshows.actions.TvShowRemoveAction;
+import org.tinymediamanager.ui.tvshows.actions.TvShowRemoveMissingEpisodesAction;
 import org.tinymediamanager.ui.tvshows.actions.TvShowRenameAction;
 import org.tinymediamanager.ui.tvshows.actions.TvShowRenamePreviewAction;
 import org.tinymediamanager.ui.tvshows.actions.TvShowRenameWithProfileAction;
@@ -131,7 +118,17 @@ import org.tinymediamanager.ui.tvshows.panels.tvshow.TvShowMediaInformationPanel
 import org.tinymediamanager.ui.tvshows.panels.tvshow.TvShowTrailerPanel;
 import org.tinymediamanager.ui.tvshows.settings.TvShowSettingsNode;
 
-import net.miginfocom.swing.MigLayout;
+import javax.swing.ImageIcon;
+import javax.swing.JMenu;
+import javax.swing.JMenuItem;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import java.awt.CardLayout;
+import java.util.ArrayList;
 
 public class TvShowUIModule extends AbstractTmmUIModule {
   private static final String       ID       = "tvShows";
@@ -283,22 +280,6 @@ public class TvShowUIModule extends AbstractTmmUIModule {
   }
 
   @Override
-  public JPopupMenu getRenameButtonMenu() {
-    if (TvShowModuleManager.getInstance().getSettings().getRenamerProfiles().size() <= 1) {
-      return null;
-    }
-
-    JPopupMenu menu = new JPopupMenu(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.setToolTipText(TmmResourceBundle.getString("Toolbar.rename"));
-    menu.add(new TmmMenuLabel(TmmResourceBundle.getString("tmm.renamewithprofile")));
-    menu.addSeparator();
-    for (String profile : TvShowModuleManager.getInstance().getSettings().getRenamerProfiles().keySet()) {
-      menu.add(new TvShowRenameWithProfileAction(profile));
-    }
-    return menu;
-  }
-
-  @Override
   public TmmSettingsNode getSettingsNode() {
     return settingsNode;
   }
@@ -354,6 +335,7 @@ public class TvShowUIModule extends AbstractTmmUIModule {
     searchPopupMenu.add(createAndRegisterAction(TvShowScrapeEpisodesAction.class));
     searchPopupMenu.add(createAndRegisterAction(TvShowScrapeNewItemsAction.class));
     searchPopupMenu.add(createAndRegisterAction(TvShowScrapeMissingEpisodesAction.class));
+    searchPopupMenu.add(createAndRegisterAction(TvShowRemoveMissingEpisodesAction.class));
     searchPopupMenu.add(createAndRegisterAction(TvShowMissingEpisodeListAction.class));
 
     // edit popupmenu
@@ -448,6 +430,7 @@ public class TvShowUIModule extends AbstractTmmUIModule {
     popupMenu.add(createAndRegisterAction(TvShowScrapeEpisodesAction.class));
     popupMenu.add(createAndRegisterAction(TvShowScrapeNewItemsAction.class));
     popupMenu.add(createAndRegisterAction(TvShowScrapeMissingEpisodesAction.class));
+    popupMenu.add(createAndRegisterAction(TvShowRemoveMissingEpisodesAction.class));
     popupMenu.add(createAndRegisterAction(TvShowMissingEpisodeListAction.class));
 
     popupMenu.addSeparator();
@@ -604,7 +587,9 @@ public class TvShowUIModule extends AbstractTmmUIModule {
     popupMenu.addPopupMenuListener(new PopupMenuListener() {
       @Override
       public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-        if (StringUtils.isNotBlank(Settings.getInstance().getKodiHost())) {
+        Settings settings = Settings.getInstance();
+
+        if (StringUtils.isNotBlank(settings.getKodiHost())) {
           kodiRPCMenu.setText(KodiRPC.getInstance().getVersion());
           kodiRPCMenu.setEnabled(true);
         }
@@ -613,14 +598,14 @@ public class TvShowUIModule extends AbstractTmmUIModule {
           kodiRPCMenu.setEnabled(false);
         }
 
-        if (License.getInstance().isValidLicense() && StringUtils.isNotBlank(TraktTv.getInstance().getAccessToken())) {
+        if (settings.isTraktTvEnabled() && TraktTv.getInstance().isEnabled()) {
           traktMenu.setEnabled(true);
         }
         else {
           traktMenu.setEnabled(false);
         }
 
-        if (Simkl.getInstance().isFeatureEnabled() && StringUtils.isNotBlank(Simkl.getInstance().getAccessToken())) {
+        if (settings.isSimklComEnabled() && Simkl.getInstance().isFeatureEnabled()) {
           simklMenu.setEnabled(true);
         }
         else {
@@ -671,7 +656,9 @@ public class TvShowUIModule extends AbstractTmmUIModule {
                   return;
                 }
 
-                SwingUtilities.invokeLater(() -> new PostProcessResultDialog(process.getName(), getExecutionResults()).setVisible(true));
+                if (process.isShowOutput()) {
+                  SwingUtilities.invokeLater(() -> new PostProcessResultDialog(process.getName(), getExecutionResults()).setVisible(true));
+                }
               }
             };
             JMenuItem menuItem = new JMenuItem(TmmResourceBundle.getString("metatag.episode") + " - " + process.getName(), IconManager.APPLY_INV);

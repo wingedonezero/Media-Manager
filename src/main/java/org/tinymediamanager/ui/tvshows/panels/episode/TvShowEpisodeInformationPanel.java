@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -65,9 +66,11 @@ import org.tinymediamanager.ui.components.panel.IdLinkPanel;
 import org.tinymediamanager.ui.components.textfield.LinkTextArea;
 import org.tinymediamanager.ui.components.textfield.ReadOnlyTextPane;
 import org.tinymediamanager.ui.components.textfield.ReadOnlyTextPaneHTML;
+import org.tinymediamanager.ui.images.MultiIcon;
 import org.tinymediamanager.ui.panels.InformationPanel;
 import org.tinymediamanager.ui.panels.MediaInformationLogosPanel;
 import org.tinymediamanager.ui.panels.RatingPanel;
+import org.tinymediamanager.ui.panels.ScrollablePanel;
 import org.tinymediamanager.ui.tvshows.TvShowEpisodeSelectionModel;
 
 import net.miginfocom.swing.MigLayout;
@@ -137,6 +140,13 @@ public class TvShowEpisodeInformationPanel extends InformationPanel {
 
     tvShowEpisodeSelectionModel.addPropertyChangeListener(propertyChangeListener);
 
+    // live-update the tv show name icon when the "new tv show icon" setting is toggled
+    settings.addPropertyChangeListener(e -> {
+      if ("showNewTvShowIcon".equals(e.getPropertyName())) {
+        setTvShowNameIcon(tvShowEpisodeSelectionModel.getSelectedTvShowEpisode());
+      }
+    });
+
     // action listeners
     lblPath.addActionListener(arg0 -> {
       if (!StringUtils.isEmpty(lblPath.getText())) {
@@ -174,6 +184,16 @@ public class TvShowEpisodeInformationPanel extends InformationPanel {
     });
   }
 
+  private void setTvShowNameIcon(TvShowEpisode episode) {
+    if (episode == null || episode.getTvShow() == null) {
+      return;
+    }
+    var tvShow = episode.getTvShow();
+    Icon lockIcon = tvShow.isLocked() ? IconManager.LOCK_BLUE : null;
+    Icon newIcon = (settings.isShowNewTvShowIcon() && tvShow.isNewlyAdded()) ? IconManager.NEW_GREEN2 : null;
+    lblTvShowName.setIcon(MultiIcon.of(newIcon, lockIcon));
+  }
+
   private void changeEpisode(TvShowEpisode episode) {
     if (episode == null || episode.getTvShow() == null) {
       // happens when you delete season where the actual episode is in
@@ -181,7 +201,7 @@ public class TvShowEpisodeInformationPanel extends InformationPanel {
       return;
     }
     lblTvShowName.setText(episode.getTvShow().getTitle());
-    lblTvShowName.setIcon(episode.getTvShow().isLocked() ? IconManager.LOCK_BLUE : null);
+    setTvShowNameIcon(episode);
     lblEpisodeTitle.setText(episode.getTitleForUi());
     lblOriginalTitle.setText(episode.getOriginalTitle());
     lblSeason.setText(getIntegerAsStringWoZero(episode.getSeason()));
@@ -279,7 +299,7 @@ public class TvShowEpisodeInformationPanel extends InformationPanel {
       }
     }
     {
-      JPanel panelRight = new JPanel();
+      JPanel panelRight = new ScrollablePanel();
       panelRight.setLayout(new MigLayout("insets 0 0 n n, hidemode 2", "[100lp,grow]", "[][shrink 0][][shrink 0][][shrink 0][][][][]"));
 
       scrollPane = new NoBorderScrollPane(panelRight);
@@ -340,7 +360,7 @@ public class TvShowEpisodeInformationPanel extends InformationPanel {
       }
       {
         ratingPanel = new RatingPanel();
-        panelRight.add(ratingPanel, "flowx,cell 0 2,aligny center");
+        panelRight.add(ratingPanel, "cell 0 2,growx,wmin 0,aligny center");
       }
       {
         sepLogos = new JSeparator();
@@ -348,7 +368,7 @@ public class TvShowEpisodeInformationPanel extends InformationPanel {
       }
       {
         panelLogos = new MediaInformationLogosPanel();
-        panelRight.add(panelLogos, "cell 0 4,growx");
+        panelRight.add(panelLogos, "cell 0 4,growx,wmin 0");
       }
       {
         panelRight.add(new JSeparator(), "cell 0 5,growx");

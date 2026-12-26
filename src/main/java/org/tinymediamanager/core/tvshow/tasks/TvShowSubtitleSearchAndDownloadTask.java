@@ -163,6 +163,11 @@ public class TvShowSubtitleSearchAndDownloadTask extends TmmThreadPool {
               continue;
             }
 
+            if (result.getScore() != 1) {
+              LOGGER.info("No hash-matched subtitle found for TV show '{}', S{} E{} - downloading best match '{}' (score: {})",
+                  episode.getTvShow().getTitle(), episode.getSeason(), episode.getEpisode(), result.getReleaseName(), result.getScore());
+            }
+
             // the right language tag from the renamer settings
             String lang = LanguageStyle.getLanguageCodeForStyle(language.name(),
                 TvShowModuleManager.getInstance().getSettings().getSubtitleLanguageStyle());

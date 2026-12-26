@@ -15,19 +15,7 @@
  */
 package org.tinymediamanager.ui.components.toolbar;
 
-import java.awt.BorderLayout;
-import java.awt.Font;
-import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
-
-import javax.swing.Action;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.SwingConstants;
-import javax.swing.Timer;
-import javax.swing.UIManager;
-
+import net.miginfocom.swing.MigLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.tinymediamanager.ReleaseInfo;
@@ -46,9 +34,20 @@ import org.tinymediamanager.ui.actions.CheckForUpdateAction;
 import org.tinymediamanager.ui.actions.UnlockAction;
 import org.tinymediamanager.ui.dialogs.MessageHistoryDialog;
 import org.tinymediamanager.ui.dialogs.WhatsNewDialog;
+import org.tinymediamanager.ui.images.BadgeIcon;
 import org.tinymediamanager.updater.UpdateCheck;
 
-import net.miginfocom.swing.MigLayout;
+import javax.swing.Action;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 /**
  * The Class ToolbarPanel.
@@ -113,7 +112,8 @@ public class ToolbarPanel extends JPanel {
     btnUpdateFound.setToolTipText(TmmResourceBundle.getString("tmm.update.message.toolbar"));
     panelCenter.add(btnUpdateFound, "cell 13 0 1 2, center, gap 10lp");
 
-    JButton btnNotifications = new ToolbarButton(IconManager.TOOLBAR_ALERT);
+    BadgeIcon btnNotificationBadge = new BadgeIcon(IconManager.TOOLBAR_ALERT);
+    JButton btnNotifications = new ToolbarButton(btnNotificationBadge);
     panelCenter.add(btnNotifications, "cell 14 0 1 2, center, gap 10lp");
 
     btnNotifications.addActionListener(e -> {
@@ -136,14 +136,9 @@ public class ToolbarPanel extends JPanel {
     // listener for messages change
     TmmUIMessageCollector.instance.addPropertyChangeListener(evt -> {
       if (Constants.MESSAGES.equals(evt.getPropertyName())) {
-        if (TmmUIMessageCollector.instance.getNewMessagesCount() > 0) {
-          btnNotifications.setIcon(IconManager.TOOLBAR_ALERT_RED);
-          btnNotifications.setToolTipText(TmmResourceBundle.getString("notifications.new"));
-        }
-        else {
-          btnNotifications.setIcon(IconManager.TOOLBAR_ALERT);
-          btnNotifications.setToolTipText(null);
-        }
+        int newMessages = TmmUIMessageCollector.instance.getNewMessagesCount();
+        btnNotificationBadge.update(IconManager.TOOLBAR_ALERT, newMessages);
+        btnNotifications.setToolTipText(newMessages > 0 ? TmmResourceBundle.getString("notifications.new") : null);
         btnNotifications.repaint();
       }
     });
@@ -228,7 +223,7 @@ public class ToolbarPanel extends JPanel {
     btnUpdate.setIcons(module.getSearchButtonIcon(), module.getSearchButtonHoverIcon());
     btnSearch.setAction(module.getSearchAction());
     btnEdit.setAction(module.getEditAction());
-    btnRename.setAction(new ToolbarPopupAction(module.getRenameAction(), module::getRenameButtonMenu));
+    btnRename.setAction(module.getRenameAction());
 
     menuUpdate.setPopupMenu(module.getUpdateMenu());
     menuSearch.setPopupMenu(module.getSearchMenu());

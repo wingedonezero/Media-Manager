@@ -15,20 +15,10 @@
  */
 package org.tinymediamanager.core.movie;
 
-import static org.tinymediamanager.core.movie.MovieRenamerProfile.DEFAULT_RENAMER_PROFILE;
-
-import java.beans.PropertyChangeListener;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.ListIterator;
-import java.util.Locale;
-import java.util.Map;
-
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import org.apache.commons.lang3.StringUtils;
 import org.jdesktop.observablecollections.ObservableCollections;
 import org.jetbrains.annotations.NotNull;
@@ -37,9 +27,12 @@ import org.slf4j.LoggerFactory;
 import org.tinymediamanager.core.AbstractSettings;
 import org.tinymediamanager.core.CertificationStyle;
 import org.tinymediamanager.core.Constants;
+import org.tinymediamanager.core.DatasourceFolderGuard;
 import org.tinymediamanager.core.DateField;
 import org.tinymediamanager.core.LanguageStyle;
 import org.tinymediamanager.core.MediaFileType;
+import org.tinymediamanager.core.Message;
+import org.tinymediamanager.core.MessageManager;
 import org.tinymediamanager.core.PostProcess;
 import org.tinymediamanager.core.Settings;
 import org.tinymediamanager.core.TrailerQuality;
@@ -65,17 +58,33 @@ import org.tinymediamanager.core.movie.filenaming.MovieSetThumbNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieSquareartNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieThumbNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieTrailerNaming;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.scraper.MediaMetadata;
 import org.tinymediamanager.scraper.entities.CountryCode;
 import org.tinymediamanager.scraper.entities.MediaArtwork.FanartSizes;
 import org.tinymediamanager.scraper.entities.MediaArtwork.PosterSizes;
 import org.tinymediamanager.scraper.entities.MediaLanguages;
 import org.tinymediamanager.scraper.rating.RatingProvider;
+import org.tinymediamanager.scraper.util.ListUtils;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonSetter;
-import com.fasterxml.jackson.databind.ObjectWriter;
+import java.beans.PropertyChangeListener;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.ListIterator;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.tinymediamanager.core.movie.renamer.MovieRenamerProfile.DEFAULT_RENAMER_PROFILE;
 
 /**
  * The Class MovieSettings.
@@ -94,7 +103,10 @@ public final class MovieSettings extends AbstractSettings {
    */
   public static final String                MOVIE_UI_FILTER_PRESETS        = "movieUiFilterPresets";
   public static final String                MOVIE_SET_UI_FILTER_PRESETS    = "movieSetUiFilterPresets";
-  static final String                       RENAMER_PROFILES               = "renamerProfiles";
+  public static final String                MOVIE_SET_CUSTOM_COLUMNS       = "movieSetCustomColumns";
+  public static final String                CUSTOM_COLUMNS                 = "customColumns";
+  public static final String                CUSTOM_COLUMN_CONTENT          = "customColumnContent";
+  public static final String                RENAMER_PROFILES               = "renamerProfiles";
   static final String                       MOVIE_DATA_SOURCE              = "movieDataSource";
   static final String                       NFO_FILENAME                   = "nfoFilename";
   static final String                       POSTER_FILENAME                = "posterFilename";
@@ -186,6 +198,7 @@ public final class MovieSettings extends AbstractSettings {
   boolean                                   scraperFallback;
   final List<MovieScraperMetadataConfig>    scraperMetadataConfig          = new ArrayList<>();
   boolean                                   doNotOverwriteExistingData;
+  boolean                                   forceOverwrite;
   boolean                                   capitalWordsInTitles;
   boolean                                   fetchAllRatings;
   final List<RatingProvider.RatingSource>   fetchRatingSources             = new ArrayList<>();
@@ -243,6 +256,7 @@ public final class MovieSettings extends AbstractSettings {
   // ui
   final List<MediaFileType>                 showArtworkTypes               = ObservableCollections.observableList(new ArrayList<>());
   boolean                                   showMovieTableTooltips;
+  boolean                                   showNewMovieIcon;
   final List<String>                        ratingSources                  = ObservableCollections.observableList(new ArrayList<>());
   final List<MovieScraperMetadataConfig>    movieCheckMetadata             = new ArrayList<>();
   boolean                                   movieDisplayAllMissingMetadata;
@@ -256,6 +270,7 @@ public final class MovieSettings extends AbstractSettings {
   final List<UIFilters>                     uiFilters                      = new ArrayList<>();
   final List<UniversalFilterFields>         universalFilterFields          = new ArrayList<>();
   boolean                                   resetNewFlagOnUds;
+  final List<MovieCustomColumn>             customColumns                  = new ArrayList<>();
 
   // movie sets
   MovieSetConnectors                        movieSetConnector;
@@ -277,15 +292,26 @@ public final class MovieSettings extends AbstractSettings {
   boolean                                   storeMovieSetUiFilters;
   final List<MovieSetClearlogoNaming>       movieSetClearlogoFilenames     = new ArrayList<>();
   final List<UIFilters>                     movieSetUiFilters              = new ArrayList<>();
+  final List<MovieCustomColumn>             movieSetCustomColumns          = new ArrayList<>();
   final Map<String, List<UIFilters>>        movieUiFilterPresets           = new HashMap<>();
   final List<MovieSetDiscartNaming>         movieSetDiscartFilenames       = new ArrayList<>();
   final Map<String, List<UIFilters>>        movieSetUiFilterPresets        = new HashMap<>();
 
   final PropertyChangeListener              propertyChangeListener;
 
+  /**
+   * forwards the title/pattern changes of a single custom column as one announcement for all of them, no matter which table it belongs to
+   */
+  final PropertyChangeListener              customColumnContentListener;
+
   public MovieSettings() {
     super();
     propertyChangeListener = evt -> setDirty();
+    customColumnContentListener = evt -> {
+      if ("title".equals(evt.getPropertyName()) || "pattern".equals(evt.getPropertyName()) || "setPattern".equals(evt.getPropertyName())) {
+        firePropertyChange(CUSTOM_COLUMN_CONTENT, evt.getOldValue(), evt.getNewValue());
+      }
+    };
 
     // set default entries - they will be overwritten by jackson later
     setDefaultValues();
@@ -335,6 +361,7 @@ public final class MovieSettings extends AbstractSettings {
     setScraperThreshold(0.75);
     setScraperFallback(false);
     setDoNotOverwriteExistingData(false);
+    setForceOverwrite(false);
     setCapitalWordsInTitles(false);
     setFetchAllRatings(true);
     setFetchRatingSources(List.of(RatingProvider.RatingSource.IMDB));
@@ -385,12 +412,14 @@ public final class MovieSettings extends AbstractSettings {
 
     // ui
     setShowMovieTableTooltips(true);
+    setShowNewMovieIcon(true);
     setMovieDisplayAllMissingMetadata(false);
     setMovieDisplayAllMissingArtwork(false);
     setMovieSetDisplayAllMissingMetadata(false);
     setMovieSetDisplayAllMissingArtwork(false);
     setStoreUiFilters(false);
     setResetNewFlagOnUds(true);
+    setCustomColumns(Collections.emptyList());
 
     // movie sets
     setMovieSetConnector(MovieSetConnectors.EMBY);
@@ -578,7 +607,22 @@ public final class MovieSettings extends AbstractSettings {
 
   @Override
   protected void afterLoading() {
-    // nothing to do here
+    // make sure that every column which came in from the settings file is unambiguously identifiable
+    attachCustomColumns();
+
+    // warn about data sources which are dangerous system folders (added by older versions or hand-edited settings)
+    for (String ds : movieDataSources) {
+      try {
+        if (DatasourceFolderGuard.isDangerous(Paths.get(ds).normalize().toAbsolutePath())) {
+          LOGGER.warn("The movie data source '{}' is a dangerous system folder - please remove it from the settings", ds);
+          MessageManager.getInstance()
+              .pushMessage(new Message(Message.MessageLevel.WARN, "update.datasource", "Settings.datasource.dangerous.found", new String[] { ds }));
+        }
+      }
+      catch (InvalidPathException e) {
+        LOGGER.warn("Invalid movie data source path '{}'", ds);
+      }
+    }
   }
 
   public int getVersion() {
@@ -612,15 +656,9 @@ public final class MovieSettings extends AbstractSettings {
     }
 
     Path newDatasource = Paths.get(path).normalize().toAbsolutePath();
-    for (String ds : movieDataSources) {
-      if (StringUtils.isBlank(ds)) {
-        continue;
-      }
-
-      Path existingDatasource = Paths.get(ds).normalize().toAbsolutePath();
-      if (newDatasource.startsWith(existingDatasource) || existingDatasource.startsWith(newDatasource)) {
-        return false;
-      }
+    if (DatasourceFolderGuard.isDangerous(newDatasource)) {
+      LOGGER.warn("Refusing to add dangerous data source: {}", newDatasource);
+      return false;
     }
 
     if (!movieDataSources.contains(path)) {
@@ -641,7 +679,7 @@ public final class MovieSettings extends AbstractSettings {
 
   public void exchangeMovieDatasource(String oldDatasource, String newDatasource) {
     int index = movieDataSources.indexOf(oldDatasource);
-    if (index > -1) {
+    if (index > -1 && !DatasourceFolderGuard.isDangerous(Paths.get(newDatasource).normalize().toAbsolutePath())) {
       movieDataSources.remove(oldDatasource);
       if (!movieDataSources.contains(newDatasource)) {
         // just to prevent adding duplicates
@@ -1963,6 +2001,20 @@ public final class MovieSettings extends AbstractSettings {
     boolean oldValue = this.doNotOverwriteExistingData;
     this.doNotOverwriteExistingData = newValue;
     firePropertyChange("doNotOverwriteExistingData", oldValue, newValue);
+
+    if (newValue) {
+      setForceOverwrite(false);
+    }
+  }
+
+  public boolean isForceOverwrite() {
+    return forceOverwrite;
+  }
+
+  public void setForceOverwrite(boolean newValue) {
+    boolean oldValue = this.forceOverwrite;
+    this.forceOverwrite = newValue;
+    firePropertyChange("forceOverwrite", oldValue, newValue);
   }
 
   public MovieSetConnectors getMovieSetConnector() {
@@ -2113,6 +2165,16 @@ public final class MovieSettings extends AbstractSettings {
     firePropertyChange("showMovieTableTooltips", oldValue, newValue);
   }
 
+  public boolean isShowNewMovieIcon() {
+    return showNewMovieIcon;
+  }
+
+  public void setShowNewMovieIcon(boolean newValue) {
+    boolean oldValue = showNewMovieIcon;
+    showNewMovieIcon = newValue;
+    firePropertyChange("showNewMovieIcon", oldValue, newValue);
+  }
+
   public boolean isShowMovieSetTableTooltips() {
     return showMovieSetTableTooltips;
   }
@@ -2237,5 +2299,190 @@ public final class MovieSettings extends AbstractSettings {
     boolean oldValue = this.resetNewFlagOnUds;
     this.resetNewFlagOnUds = newValue;
     firePropertyChange("resetNewFlagOnUds", oldValue, newValue);
+  }
+
+  /**
+   * Gets all freely configurable movie table columns. The list is live and can be empty - in that case the movie table has no custom column at all.
+   *
+   * @return the custom columns in table order
+   */
+  public List<MovieCustomColumn> getCustomColumns() {
+    return customColumns;
+  }
+
+  /**
+   * Sets the freely configurable movie table columns. This is a structural change.
+   *
+   * @param newValues
+   *          the custom columns to set
+   */
+  public void setCustomColumns(List<MovieCustomColumn> newValues) {
+    // copy first, the caller might pass in the very same list which has been granted by our getter
+    List<MovieCustomColumn> columns = new ArrayList<>(newValues);
+
+    customColumns.forEach(this::detachCustomColumn);
+    customColumns.clear();
+    customColumns.addAll(columns);
+    customColumns.forEach(this::attachCustomColumn);
+    firePropertyChange(CUSTOM_COLUMNS, null, customColumns);
+  }
+
+  /**
+   * Adds a freely configurable movie table column at the end of the list. This is a structural change.
+   *
+   * @param customColumn
+   *          the custom column to add
+   */
+  public void addCustomColumn(MovieCustomColumn customColumn) {
+    customColumns.add(customColumn);
+    attachCustomColumn(customColumn);
+    firePropertyChange(CUSTOM_COLUMNS, null, customColumns);
+  }
+
+  /**
+   * Removes a freely configurable movie table column. This is a structural change.
+   *
+   * @param customColumn
+   *          the custom column to remove
+   */
+  public void removeCustomColumn(MovieCustomColumn customColumn) {
+    if (customColumns.remove(customColumn)) {
+      detachCustomColumn(customColumn);
+      firePropertyChange(CUSTOM_COLUMNS, null, customColumns);
+    }
+  }
+
+  /**
+   * Swaps two freely configurable movie table columns to reorder them within the movie table. This is a structural change.
+   *
+   * @param index1
+   *          the 0-based index of the first column
+   * @param index2
+   *          the 0-based index of the second column
+   */
+  public void swapCustomColumns(int index1, int index2) {
+    if (index1 < 0 || index2 < 0 || index1 >= customColumns.size() || index2 >= customColumns.size() || index1 == index2) {
+      return;
+    }
+
+    ListUtils.swap(customColumns, index1, index2);
+    firePropertyChange(CUSTOM_COLUMNS, null, customColumns);
+  }
+
+  /**
+   * Gets all freely configurable movie set table columns. The list is live and can be empty - in that case the movie set table has no custom column
+   * at all.
+   *
+   * @return the custom columns in table order
+   */
+  public List<MovieCustomColumn> getMovieSetCustomColumns() {
+    return movieSetCustomColumns;
+  }
+
+  /**
+   * Sets the freely configurable movie set table columns. This is a structural change.
+   *
+   * @param newValues
+   *          the custom columns to set
+   */
+  public void setMovieSetCustomColumns(List<MovieCustomColumn> newValues) {
+    // copy first, the caller might pass in the very same list which has been granted by our getter
+    List<MovieCustomColumn> columns = new ArrayList<>(newValues);
+
+    movieSetCustomColumns.forEach(this::detachCustomColumn);
+    movieSetCustomColumns.clear();
+    movieSetCustomColumns.addAll(columns);
+    movieSetCustomColumns.forEach(this::attachCustomColumn);
+    firePropertyChange(MOVIE_SET_CUSTOM_COLUMNS, null, movieSetCustomColumns);
+  }
+
+  /**
+   * Adds a freely configurable movie set table column at the end of the list. This is a structural change.
+   *
+   * @param customColumn
+   *          the custom column to add
+   */
+  public void addMovieSetCustomColumn(MovieCustomColumn customColumn) {
+    movieSetCustomColumns.add(customColumn);
+    attachCustomColumn(customColumn);
+    firePropertyChange(MOVIE_SET_CUSTOM_COLUMNS, null, movieSetCustomColumns);
+  }
+
+  /**
+   * Removes a freely configurable movie set table column. This is a structural change.
+   *
+   * @param customColumn
+   *          the custom column to remove
+   */
+  public void removeMovieSetCustomColumn(MovieCustomColumn customColumn) {
+    if (movieSetCustomColumns.remove(customColumn)) {
+      detachCustomColumn(customColumn);
+      firePropertyChange(MOVIE_SET_CUSTOM_COLUMNS, null, movieSetCustomColumns);
+    }
+  }
+
+  /**
+   * Swaps two freely configurable movie set table columns to reorder them within the movie set table. This is a structural change.
+   *
+   * @param index1
+   *          the 0-based index of the first column
+   * @param index2
+   *          the 0-based index of the second column
+   */
+  public void swapMovieSetCustomColumns(int index1, int index2) {
+    if (index1 < 0 || index2 < 0 || index1 >= movieSetCustomColumns.size() || index2 >= movieSetCustomColumns.size() || index1 == index2) {
+      return;
+    }
+
+    ListUtils.swap(movieSetCustomColumns, index1, index2);
+    firePropertyChange(MOVIE_SET_CUSTOM_COLUMNS, null, movieSetCustomColumns);
+  }
+
+  /**
+   * Makes all custom columns of both tables which came from the settings file usable: their ids get healed when the config file left them out or even
+   * duplicated them, and their change listeners get attached. Attaching is idempotent, so it does not matter whether the deserialization went over
+   * {@link #setCustomColumns} or filled the list itself.
+   */
+  private void attachCustomColumns() {
+    // one single id set for both tables, since both derive their table column identifiers from the very same prefix
+    Set<String> ids = new HashSet<>();
+
+    attachCustomColumns(customColumns, ids);
+    attachCustomColumns(movieSetCustomColumns, ids);
+  }
+
+  private void attachCustomColumns(List<MovieCustomColumn> columns, Set<String> ids) {
+    for (MovieCustomColumn customColumn : columns) {
+      String id = customColumn.getId();
+      if (!ids.add(id)) {
+        // an outdated or hand-tuned config could give two columns the same id, which would make them impossible to tell apart
+        LOGGER.warn("The id '{}' of a custom table column is already in use - using a fresh one instead", id);
+        customColumn.setId(UUID.randomUUID().toString());
+        ids.add(customColumn.getId());
+      }
+
+      attachCustomColumn(customColumn);
+    }
+  }
+
+  /**
+   * Lets one custom column announce its changes. Detaching first makes this idempotent, since a column can be attached by the settings loader as well
+   * as by {@link #setCustomColumns}.
+   *
+   * @param customColumn
+   *          the custom column to observe
+   */
+  private void attachCustomColumn(MovieCustomColumn customColumn) {
+    detachCustomColumn(customColumn);
+
+    // mark these settings dirty whenever one single column changes
+    customColumn.addPropertyChangeListener(propertyChangeListener);
+    // and announce content changes to everyone waiting for a new title or pattern
+    customColumn.addPropertyChangeListener(customColumnContentListener);
+  }
+
+  private void detachCustomColumn(MovieCustomColumn customColumn) {
+    customColumn.removePropertyChangeListener(propertyChangeListener);
+    customColumn.removePropertyChangeListener(customColumnContentListener);
   }
 }

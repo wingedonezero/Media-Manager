@@ -15,26 +15,6 @@
  */
 package org.tinymediamanager.core.movie;
 
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InterruptedIOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.stream.Stream;
-
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -57,11 +37,33 @@ import org.tinymediamanager.core.movie.filenaming.MovieSetDiscartNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieSetFanartNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieSetPosterNaming;
 import org.tinymediamanager.core.movie.filenaming.MovieSetThumbNaming;
+import org.tinymediamanager.core.movie.renamer.MovieRenamer;
+import org.tinymediamanager.core.movie.renamer.MovieRenamerProfile;
 import org.tinymediamanager.core.tasks.MediaFileInformationFetcherTask;
 import org.tinymediamanager.core.threading.TmmTaskManager;
 import org.tinymediamanager.scraper.entities.MediaArtwork;
 import org.tinymediamanager.scraper.entities.MediaLanguages;
 import org.tinymediamanager.scraper.http.Url;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.stream.Stream;
 
 /**
  * The class MovieSetArtworkHelper. A helper class for managing movie set artwork
@@ -814,6 +816,19 @@ public class MovieSetArtworkHelper {
   }
 
   /**
+   * Check if the movie set already has artwork of the given type, either as a downloaded file or as a stored artwork URL.
+   *
+   * @param movieSet
+   *          the movie set to check
+   * @param type
+   *          the artwork type
+   * @return true if artwork is already available
+   */
+  public static boolean hasArtwork(MovieSet movieSet, MediaFileType type) {
+    return StringUtils.isNotBlank(movieSet.getArtworkUrl(type)) || StringUtils.isNotBlank(movieSet.getArtworkFilename(type));
+  }
+
+  /**
    * Manage downloading of the chosen artwork type
    *
    * @param movieSet
@@ -901,32 +916,51 @@ public class MovieSetArtworkHelper {
       Utils.deleteFileSafely(mediaFile.getFile());
     }
 
-    // and also remove any empty subfolders from the artwork folder
-    if (StringUtils.isBlank(MovieModuleManager.getInstance().getSettings().getMovieSetDataFolder())) {
+    // and also remove the now maybe empty folder(s) of this movie set from the artwork folder
+    Path movieSetArtworkFolder = getArtworkFolder();
+    if (movieSetArtworkFolder == null) {
       return;
     }
 
-    Path movieSetArtworkFolder = Paths.get(MovieModuleManager.getInstance().getSettings().getMovieSetDataFolder());
-    List<Path> subfolders;
+    Set<String> folderNames = getMovieSetFolderNamesForStorage(movieSet);
     try (Stream<Path> stream = Files.walk(movieSetArtworkFolder, 1)) {
-      subfolders = stream.filter(Files::isDirectory).toList();
+      stream.filter(Files::isDirectory)
+          .filter(path -> !path.equals(movieSetArtworkFolder))
+          .filter(path -> folderNames.contains(path.getFileName().toString()))
+          .forEach(path -> {
+            try {
+              Utils.deleteEmptyDirectoryRecursive(path);
+            }
+            catch (Exception e) {
+              LOGGER.warn("Could not clean empty movie set folder '{}' - '{}'", path, e.getMessage());
+            }
+          });
     }
     catch (Exception e) {
-      LOGGER.warn("Could not clean movie set artwork subfolders '{}' - '{}'", movieSetArtworkFolder, e.getMessage());
-      return;
+      LOGGER.warn("Could not scan movie set artwork folder '{}' - '{}'", movieSetArtworkFolder, e.getMessage());
     }
+  }
 
-    for (Path path : subfolders) {
-      if (path.equals(movieSetArtworkFolder)) {
+  /**
+   * collect all possible folder names for the given {@link MovieSet} (all supported naming styles, with and without TMDB ID)
+   *
+   * @param movieSet
+   *          the movie set to get the folder names for
+   * @return the set of possible folder names
+   */
+  private static Set<String> getMovieSetFolderNamesForStorage(MovieSet movieSet) {
+    Set<String> names = new TreeSet<>();
+    for (String name : List.of(getMovieSetTitleForStorage(movieSet), getMovieSetTitleForStorage(movieSet, "_"),
+        getMovieSetTitleForStorage(movieSet, " "))) {
+      if (StringUtils.isBlank(name)) {
         continue;
       }
-      try {
-        Utils.deleteEmptyDirectoryRecursive(path);
-      }
-      catch (Exception e) {
-        LOGGER.warn("Could not clean empty subfolder '{}' - '{}'", path, e.getMessage());
+      names.add(name);
+      if (movieSet.getTmdbId() > 0) {
+        names.add(name + "-tmdb-" + movieSet.getTmdbId());
       }
     }
+    return names;
   }
 
   public static boolean hasMissingArtwork(MovieSet movieSet) {

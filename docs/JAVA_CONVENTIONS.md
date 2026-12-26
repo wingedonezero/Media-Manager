@@ -19,6 +19,9 @@ See `src/main/java/org/tinymediamanager/core/movie/entities/Movie.java:1` for th
 - 2-space indentation (no tabs)
 - Opening brace on the same line, closing brace on a new line
 - Imports: static imports first, then grouped by origin
+- Use Java stream API only for collections which are big enough to justify the overhead of creating a stream (e.g. >
+  1000 elements). For smaller collections, use a simple for-each loop.
+- Keep code simple and readable. Avoid over-engineering, unnecessary abstractions, and premature optimizations.
 
 ## JavaDoc
 
@@ -29,8 +32,7 @@ Every class, interface, method, and public field must have JavaDoc.
 /**
  * The Class {@link ClassName} provides functionality for [purpose].
  *
- * @author Manuel Laggner
- * @since [version]
+ * @author [Author Name]
  */
 ```
 
